@@ -9,6 +9,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import javax.swing.AbstractButton;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -17,20 +18,74 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import ratemycourse.dataaccess.TsvCourseCatalogue;
+import ratemycourse.dataaccess.InMemoryReviewRepository;
 import ratemycourse.entity.Review;
 import ratemycourse.view.CompareCoursesView;
 import ratemycourse.view.CourseBrowser;
 import ratemycourse.view.ViewManager;
+import ratemycourse.view.SubmitReviewView;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class AppBuilderTest {
     @Test
+    void submittedReviewAppearsInCourseComparison() throws Exception {
+        TsvCourseCatalogue catalog = new TsvCourseCatalogue(() -> getClass().getResourceAsStream("/demo-courses.tsv"));
+        InMemoryReviewRepository reviews = new InMemoryReviewRepository();
+        ViewManager shell = onEdt(() -> {
+            ViewManager views = new AppBuilder(catalog, catalog, "Local catalog", reviews,
+                    "Submitted reviews (session-only)", reviews).build();
+            JPanel host = new JPanel();
+            host.setVisible(false);
+            host.add(views);
+            host.addNotify();
+            return views;
+        });
+        try {
+            SubmitReviewView submit = onEdt(() -> children(shell, SubmitReviewView.class).get(0));
+            onEdt(() -> {
+                List<JTextField> fields = children(submit, JTextField.class);
+                fields.get(0).setText("CSC207H1");
+                fields.get(1).setText("Fall 2026");
+                List<JComboBox> ratings = children(submit, JComboBox.class);
+                ratings.forEach(rating -> rating.setSelectedItem("4"));
+                button(submit, "Submit review").doClick(0);
+                return null;
+            });
+            awaitUi(() -> button(submit, "Submit review").isEnabled()
+                    && children(submit, JLabel.class).stream()
+                    .anyMatch(label -> label.getText().contains("Review submitted")));
+            onEdt(() -> {
+                button(shell, "Compare courses").doClick(0);
+                CompareCoursesView compare = children(shell, CompareCoursesView.class).get(0);
+                List<JTextField> fields = children(compare, JTextField.class);
+                fields.get(0).setText("CSC207H1");
+                fields.get(1).setText("MAT137Y1");
+                button(compare, "Compare").doClick(0);
+                return null;
+            });
+            CompareCoursesView compare = onEdt(() -> children(shell, CompareCoursesView.class).get(0));
+            awaitUi(() -> button(compare, "Compare").isEnabled()
+                    && children(compare, JTextArea.class).get(0).getText().contains("Reviews: 1"));
+            onEdt(() -> {
+                assertTrue(children(compare, JTextArea.class).get(0).getText().contains("Enjoyment: 4.00"));
+                return null;
+            });
+        }
+        finally {
+            onEdt(() -> {
+                shell.getParent().removeNotify();
+                return null;
+            });
+        }
+    }
+
+    @Test
     void searchAndCompareShareOneOfflineCatalogAndKeepTheirStateAcrossNavigation() throws Exception {
         TsvCourseCatalogue catalog = new TsvCourseCatalogue(() -> getClass().getResourceAsStream("/demo-courses.tsv"));
         ViewManager shell = onEdt(() -> {
             ViewManager views = new AppBuilder(catalog, catalog, "Local catalog",
-                    code -> List.of(new Review(5, 4, 3)), "Test reviews").build();
+                    code -> List.of(new Review(5, 4, 3)), "Test reviews", new InMemoryReviewRepository()).build();
             // Realize lightweight components so the comparison view subscribes, even on a headless runner.
             JPanel host = new JPanel();
             host.setVisible(false);
