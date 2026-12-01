@@ -121,7 +121,7 @@ class SearchPaginationTest {
         Course shared = new Course("APS111H1", "Engineering", "Engineering", BigDecimal.ZERO,
                 List.of("https://one.example/course", "https://two.example/course"));
         CourseData data = new CourseData(shared);
-        assertEquals("0", data.getCredits());
+        assertEquals(BigDecimal.ZERO, data.getCredits().orElseThrow());
         assertEquals(shared.calendarLinks, data.getCalendarLinks());
         assertEquals("APS", data.getDepartment());
     }

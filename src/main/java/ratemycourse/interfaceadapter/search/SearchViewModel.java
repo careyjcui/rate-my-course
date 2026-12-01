@@ -1,14 +1,29 @@
 package ratemycourse.interfaceadapter.search;
 
+import java.beans.PropertyChangeListener;
+import java.beans.PropertyChangeSupport;
 import java.util.List;
 
 /** One immutable display snapshot, following UC3's view-model convention. */
 public final class SearchViewModel {
+    private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
     private volatile State state = new State(List.of(), "Loading courses...", "", 1, false);
 
     public State getState() { return state; }
 
-    void show(State next) { state = next; }
+    public void addListener(PropertyChangeListener listener) {
+        changes.addPropertyChangeListener(listener);
+    }
+
+    public void removeListener(PropertyChangeListener listener) {
+        changes.removePropertyChangeListener(listener);
+    }
+
+    void show(State next) {
+        State previous = state;
+        state = next;
+        changes.firePropertyChange("state", previous, next);
+    }
 
     public static final class State {
         public final List<Row> courses;

@@ -1,5 +1,6 @@
 package ratemycourse.interfaceadapter.search;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -9,6 +10,7 @@ import ratemycourse.usecase.search.SearchResponse;
 
 /** Converts use-case output to display state; never calls Swing or the catalog. */
 public final class SearchPresenter implements SearchOutputBoundary {
+    private static final String MISSING_METADATA = "Not provided";
     private final SearchViewModel viewModel;
 
     public SearchPresenter(SearchViewModel viewModel) {
@@ -40,11 +42,13 @@ public final class SearchPresenter implements SearchOutputBoundary {
 
     private static SearchViewModel.Row row(CourseData course) {
         String label = course.getCode() + " — " + metadata(course.getName());
-        String level = course.getYear() == 0 ? "Not provided" : Integer.toString(course.getYear());
+        String level = course.getYear() == 0 ? MISSING_METADATA : Integer.toString(course.getYear());
+        String credits = course.getCredits().map(BigDecimal::toPlainString).orElse(MISSING_METADATA);
         String details = label + "\n\nFaculty: " + metadata(course.getFaculty())
                 + "\nSubject: " + metadata(course.getDepartment()) + " | Code level: " + level
-                + "\nCredits: " + course.getCredits() + "\n\n" + course.getDescription()
-                + "\nOfficial listings:\n" + (course.getCalendarLinks().isEmpty() ? "Not provided"
+                + "\nCredits: " + credits
+                + "\n\nDescription not provided by the public catalog. See official listings."
+                + "\nOfficial listings:\n" + (course.getCalendarLinks().isEmpty() ? MISSING_METADATA
                 : String.join("\n", course.getCalendarLinks()))
                 + "\n\nReviews are not available in this preview.\n"
                 + "Use Compare courses to compare two course codes.";
@@ -52,6 +56,6 @@ public final class SearchPresenter implements SearchOutputBoundary {
     }
 
     private static String metadata(String value) {
-        return value.isBlank() ? "Not provided" : value;
+        return value.isBlank() ? MISSING_METADATA : value;
     }
 }
