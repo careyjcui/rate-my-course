@@ -2,13 +2,13 @@ package ratemycourse.view;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.event.HierarchyEvent;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
-import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -22,7 +22,7 @@ import ratemycourse.interfaceadapter.search.SearchController;
 import ratemycourse.interfaceadapter.search.SearchViewModel;
 
 /** Swing adapter: invokes the controller in a worker and renders presenter-owned display state. */
-public final class CourseBrowser extends JFrame {
+public final class CourseBrowser extends JPanel {
     private final SearchController controller;
     private final SearchViewModel viewModel;
     private final JTextField query = new JTextField(16);
@@ -40,12 +40,9 @@ public final class CourseBrowser extends JFrame {
     private Runnable retryAction;
 
     public CourseBrowser(SearchController controller, SearchViewModel viewModel, String catalogueLabel) {
-        super("Rate My Course — UC1 search preview");
+        super(new BorderLayout());
         this.controller = controller;
         this.viewModel = viewModel;
-        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setSize(1100, 600);
-        setLocationRelativeTo(null);
         JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT));
         addLabelled(filters, "Course code or name", query);
         addLabelled(filters, "Subject (e.g. CSC)", subject);
@@ -89,7 +86,16 @@ public final class CourseBrowser extends JFrame {
         retry.addActionListener(event -> load(retryAction));
         previous.addActionListener(event -> page(viewModel.getState().page - 1));
         next.addActionListener(event -> page(viewModel.getState().page + 1));
-        getRootPane().setDefaultButton(search);
+        addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && getRootPane() != null) {
+                if (isShowing()) {
+                    getRootPane().setDefaultButton(search);
+                }
+                else if (getRootPane().getDefaultButton() == search) {
+                    getRootPane().setDefaultButton(null);
+                }
+            }
+        });
         submit();
     }
 
