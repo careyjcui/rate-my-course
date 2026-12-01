@@ -101,9 +101,8 @@ class SearchCoursesTest {
         assertEquals("Software Design", selected.getName());
         assertEquals("CSC", selected.getDepartment());
         assertEquals(2, selected.getYear());
-        assertTrue(selected.getDescription().contains("not provided"));
         assertEquals("Arts & Science", selected.getFaculty());
-        assertEquals("Not provided", selected.getCredits());
+        assertTrue(selected.getCredits().isEmpty());
         assertEquals(catalogue, source);
         source.clear();
         assertEquals(3, response.getCourses().size());

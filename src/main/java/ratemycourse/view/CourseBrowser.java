@@ -3,7 +3,7 @@ package ratemycourse.view;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.event.HierarchyEvent;
-import java.util.List;
+import java.beans.PropertyChangeListener;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
@@ -17,9 +17,11 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import ratemycourse.interfaceadapter.search.SearchController;
 import ratemycourse.interfaceadapter.search.SearchViewModel;
+import ratemycourse.interfaceadapter.search.SearchViewModel.State;
 
 /** Swing adapter: invokes the controller in a worker and renders presenter-owned display state. */
 public final class CourseBrowser extends JPanel {
@@ -36,7 +38,9 @@ public final class CourseBrowser extends JPanel {
     private final DefaultListModel<String> listModel = new DefaultListModel<>();
     private final JList<String> results = new JList<>(listModel);
     private final JTextArea details = new JTextArea();
-    private List<SearchViewModel.Row> displayedCourses = List.of();
+    private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(this::renderLatestState);
+    private State renderedState;
+    private boolean busy;
     private Runnable retryAction;
 
     public CourseBrowser(SearchController controller, SearchViewModel viewModel, String catalogueLabel) {
@@ -61,8 +65,8 @@ public final class CourseBrowser extends JPanel {
         results.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
                 int index = results.getSelectedIndex();
-                if (index >= 0 && index < displayedCourses.size()) {
-                    details.setText(displayedCourses.get(index).details);
+                if (index >= 0) {
+                    details.setText(renderedState.courses.get(index).details);
                     details.setCaretPosition(0);
                 }
             }
@@ -84,8 +88,8 @@ public final class CourseBrowser extends JPanel {
         query.addActionListener(event -> submit());
         subject.addActionListener(event -> submit());
         retry.addActionListener(event -> load(retryAction));
-        previous.addActionListener(event -> page(viewModel.getState().page - 1));
-        next.addActionListener(event -> page(viewModel.getState().page + 1));
+        previous.addActionListener(event -> page(renderedState.page - 1));
+        next.addActionListener(event -> page(renderedState.page + 1));
         addHierarchyListener(event -> {
             if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && getRootPane() != null) {
                 if (isShowing()) {
@@ -96,7 +100,22 @@ public final class CourseBrowser extends JPanel {
                 }
             }
         });
-        submit();
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        viewModel.addListener(listener);
+        renderLatestState();
+        if (retryAction == null) {
+            submit();
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        viewModel.removeListener(listener);
+        super.removeNotify();
     }
 
     private static void addLabelled(JPanel panel, String text, javax.swing.JComponent component) {
@@ -122,7 +141,6 @@ public final class CourseBrowser extends JPanel {
         setBusy(true);
         status.setText("Loading courses... The API may need a minute to wake up.");
         retry.setVisible(false);
-        displayedCourses = List.of();
         listModel.clear();
         details.setText("");
         new SwingWorker<Void, Void>() {
@@ -134,13 +152,9 @@ public final class CourseBrowser extends JPanel {
 
             @Override
             protected void done() {
-                if (!isDisplayable()) {
-                    return;
-                }
                 setBusy(false);
                 try {
                     get();
-                    render(viewModel.getState());
                 }
                 catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
@@ -153,16 +167,23 @@ public final class CourseBrowser extends JPanel {
         }.execute();
     }
 
-    private void render(SearchViewModel.State state) {
-        status.setText(state.status);
-        displayedCourses = state.courses;
-        state.courses.forEach(course -> listModel.addElement(course.label));
-        previous.setEnabled(state.error.isEmpty() && state.page > 1);
-        next.setEnabled(state.hasNext);
-        retry.setVisible(!state.error.isEmpty());
-        if (state.error.isEmpty()) {
-            details.setText("Select a result to inspect its course metadata.");
+    private void renderLatestState() {
+        if (isDisplayable()) {
+            State state = viewModel.getState();
+            if (state != renderedState) {
+                render(state);
+            }
         }
+    }
+
+    private void render(State state) {
+        listModel.clear();
+        renderedState = state;
+        state.courses.forEach(course -> listModel.addElement(course.label));
+        status.setText(state.status);
+        details.setText(state.error.isEmpty() ? "Select a result to inspect its course metadata." : "");
+        retry.setVisible(!state.error.isEmpty());
+        updatePageButtons();
     }
 
     private void showFailure(String message) {
@@ -173,12 +194,18 @@ public final class CourseBrowser extends JPanel {
     }
 
     private void setBusy(boolean busy) {
+        this.busy = busy;
         search.setEnabled(!busy);
         query.setEnabled(!busy);
         subject.setEnabled(!busy);
         year.setEnabled(!busy);
         retry.setEnabled(!busy);
-        previous.setEnabled(false);
-        next.setEnabled(false);
+        updatePageButtons();
+    }
+
+    private void updatePageButtons() {
+        boolean ready = !busy && renderedState != null && renderedState.error.isEmpty();
+        previous.setEnabled(ready && renderedState.page > 1);
+        next.setEnabled(ready && renderedState.hasNext);
     }
 }
