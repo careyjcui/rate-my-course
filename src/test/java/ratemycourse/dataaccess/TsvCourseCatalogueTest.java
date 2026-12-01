@@ -27,6 +27,14 @@ class TsvCourseCatalogueTest {
     private static final String ROW = "CSC207H1\tSoftware Design\tArts & Science\t\t\n";
 
     @Test
+    void exactLookupDistinguishesAMatchAnUnknownCodeAndAnUnreadableCatalog() throws DataAccessException {
+        TsvCourseCatalogue catalog = adapter(HEADER + ROW);
+        assertEquals("Software Design", catalog.findByCode("CSC207H1").orElseThrow().title);
+        assertTrue(catalog.findByCode("CSC207").isEmpty());
+        assertThrows(DataAccessException.class, () -> adapter("broken").findByCode("CSC207H1"));
+    }
+
+    @Test
     void loadsBundledDemoThroughSearchBoundary() {
         TsvCourseCatalogue adapter = new TsvCourseCatalogue(
                 () -> getClass().getResourceAsStream("/demo-courses.tsv"));

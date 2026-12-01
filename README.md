@@ -1,4 +1,14 @@
-# Team Project
+# Rate My Course
+
+Open the shared Swing application to find, inspect, and compare UofT courses. With JDK 11 and Maven 3.9, run the following from the repository root.
+
+```sh
+mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main"
+```
+
+Add `"-Dcatalogue.mode=demo"` for an offline walkthrough. Find **CSC207H1**, then open **Compare courses** and enter **CSC207H1** and **MAT137Y1**. Both screens use the same eight-record catalog in demo mode. The original console command is below.
+
+The team guide includes the initial audit, diagrams, shared contracts, and integration steps for all four owners. [Architecture guide](docs/ARCHITECTURE.md)
 
 ## UC3 · Compare two courses
 
@@ -31,13 +41,13 @@ The demo needs an internet connection. The first lookup can take a minute while 
 4. `CompareCoursesPresenter` converts that outcome into display values. It replaces the state in `CompareCoursesViewModel`, clearing the previous comparison on failure and the previous error on success.
 5. The view model notifies the subscribed console. The console reads its state and `ComparisonTable` lays out the columns and full calendar links.
 
-`CompareCoursesMain` assembles this engine. Entities and use-case classes depend only on the JDK and other inner-layer types. The HTTP adapter and presenter implement interfaces owned by the use-case layer. [CSC207 Chapter 11](https://github.com/CSC207-UofT/207-course-notes/blob/main/11-clean-architecture.md)
+`AppBuilder` assembles the comparison engine for the Swing application and the `CompareCoursesMain` console launcher. Entities and use-case classes depend only on the JDK and other inner-layer types. The HTTP adapter and presenter implement interfaces owned by the use-case layer. [CSC207 Chapter 11](https://github.com/CSC207-UofT/207-course-notes/blob/main/11-clean-architecture.md)
 
 ### Team integration
 
 - **Savir (UC1) and Lucas (UC4)** can reuse `ratemycourse.entity.Course`, `Review` and the read interfaces in `ratemycourse.usecase.gateway` when their own interactors need course or review data. The catalog returns an empty `Optional` for an unknown code and raises `DataAccessException` on a failed lookup.
-- **Carey (UC2)** can implement `ReviewRepository.findByCourseCode` and return one `Review` per stored review for the normalized code. Return an empty list for a successful lookup with no reviews and throw `DataAccessException` on a read failure. Supply the adapter and its source label in `CompareCoursesMain`. UC3 handles counts and averaging.
-- **Future Swing view** can subscribe to the same view model and call `CompareCoursesController.compare` on a background thread. Model notifications run on the calling thread. Schedule rendering of each new snapshot on Swing's event-dispatch thread and remove the listener when the view closes.
+- **Carey (UC2)** can implement `ReviewRepository.findByCourseCode` and return one `Review` per stored review for the normalized code. Return an empty list for a successful lookup with no reviews and throw `DataAccessException` on a read failure. Supply the adapter and its source label in `AppBuilder`. UC3 handles counts and averaging.
+- **Jimmy (UC3)** maintains the Swing and console comparison views. Both call the same comparison engine and subscribe to its view model.
 
 ## Team project notes
 

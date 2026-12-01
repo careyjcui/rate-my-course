@@ -12,15 +12,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import ratemycourse.entity.Course;
+import ratemycourse.usecase.gateway.CourseCatalog;
 import ratemycourse.usecase.gateway.CourseSearchCatalog;
 import ratemycourse.usecase.gateway.CourseSearchPage;
 import ratemycourse.usecase.gateway.DataAccessException;
 
 /** Explicit offline fixture/file adapter. Normal application operation uses HttpCourseCatalog. */
-public final class TsvCourseCatalogue implements CourseSearchCatalog {
+public final class TsvCourseCatalogue implements CourseSearchCatalog, CourseCatalog {
     private static final String HEADER = "code\tname\tfaculty\tcredits\tsource_url";
     private final Source source;
 
@@ -30,6 +32,11 @@ public final class TsvCourseCatalogue implements CourseSearchCatalog {
     }
 
     public TsvCourseCatalogue(Source source) { this.source = Objects.requireNonNull(source); }
+
+    @Override
+    public Optional<Course> findByCode(String code) throws DataAccessException {
+        return loadCourses().stream().filter(course -> course.code.equals(code)).findFirst();
+    }
 
     @Override
     public CourseSearchPage search(String query, int page, int pageSize) throws DataAccessException {

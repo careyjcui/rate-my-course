@@ -47,7 +47,7 @@ public final class SearchPresenter implements SearchOutputBoundary {
                 + "\nOfficial listings:\n" + (course.getCalendarLinks().isEmpty() ? "Not provided"
                 : String.join("\n", course.getCalendarLinks()))
                 + "\n\nReviews are not available in this preview.\n"
-                + "Reviewing, saving, and comparing are not available yet.";
+                + "Use Compare courses to compare two course codes.";
         return new SearchViewModel.Row(course.getCode(), label, details);
     }
 
