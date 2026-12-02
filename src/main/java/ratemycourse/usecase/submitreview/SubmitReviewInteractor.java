@@ -6,6 +6,7 @@ import ratemycourse.entity.Review;
 import ratemycourse.usecase.gateway.DataAccessException;
 import ratemycourse.usecase.gateway.CourseCatalog;
 import ratemycourse.usecase.gateway.ReviewSubmissionRepository;
+import ratemycourse.usecase.submitreview.SubmitReviewOutputData.Status;
 
 /** Validates and stores one review submission. */
 public final class SubmitReviewInteractor implements SubmitReviewInputBoundary {
@@ -22,39 +23,42 @@ public final class SubmitReviewInteractor implements SubmitReviewInputBoundary {
     }
 
     @Override
+    public void submissionStarted() {
+        output.present(new SubmitReviewOutputData(Status.SUBMITTING, "", ""));
+    }
+
+    @Override
     public void submit(SubmitReviewInputData input) {
         String code = input.courseCode == null ? "" : input.courseCode.strip();
         if (!COURSE_CODE.matcher(code).matches()) {
-            output.present(new SubmitReviewOutputData(false,
-                    "Enter a full course code (for example, CSC207H1)."));
+            output.present(new SubmitReviewOutputData(Status.INVALID_COURSE_CODE, "", ""));
             return;
         }
         code = code.toUpperCase(Locale.ROOT);
         String term = input.term == null ? "" : input.term.strip();
         if (term.isEmpty() || term.length() > 40) {
-            output.present(new SubmitReviewOutputData(false, "Enter a term of up to 40 characters."));
+            output.present(new SubmitReviewOutputData(Status.INVALID_TERM, "", ""));
             return;
         }
         if (input.comment != null && input.comment.length() > 2000) {
-            output.present(new SubmitReviewOutputData(false, "Keep the comment under 2000 characters."));
+            output.present(new SubmitReviewOutputData(Status.COMMENT_TOO_LONG, "", ""));
             return;
         }
         try {
             new Review(input.enjoyment, input.difficulty, input.workload);
         }
         catch (IllegalArgumentException exception) {
-            output.present(new SubmitReviewOutputData(false, "Ratings must each be between 1 and 5."));
+            output.present(new SubmitReviewOutputData(Status.INVALID_RATING, "", ""));
             return;
         }
         try {
             if (catalog.findByCode(code).isEmpty()) {
-                output.present(new SubmitReviewOutputData(false, code + " was not found in the course catalog."));
+                output.present(new SubmitReviewOutputData(Status.COURSE_NOT_FOUND, code, ""));
                 return;
             }
         }
         catch (DataAccessException exception) {
-            output.present(new SubmitReviewOutputData(false,
-                    "Could not verify " + code + " in the course catalog. " + exception.getMessage()));
+            output.present(new SubmitReviewOutputData(Status.CATALOG_FAILURE, code, exception.getMessage()));
             return;
         }
         SubmitReviewInputData normalized = new SubmitReviewInputData(code, term,
@@ -62,11 +66,16 @@ public final class SubmitReviewInteractor implements SubmitReviewInputBoundary {
                 input.comment == null ? "" : input.comment.strip());
         try {
             repository.save(normalized);
-            output.present(new SubmitReviewOutputData(true, "Review submitted for " + normalized.courseCode + "."));
+            output.present(new SubmitReviewOutputData(Status.SUCCESS, normalized.courseCode, ""));
         }
         catch (DataAccessException exception) {
-            output.present(new SubmitReviewOutputData(false,
-                    "Could not save the review. " + exception.getMessage()));
+            output.present(new SubmitReviewOutputData(Status.STORAGE_FAILURE, normalized.courseCode,
+                    exception.getMessage()));
         }
+    }
+
+    @Override
+    public void reportUnexpectedFailure() {
+        output.present(new SubmitReviewOutputData(Status.UNEXPECTED_FAILURE, "", ""));
     }
 }

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import ratemycourse.entity.Course;
 import ratemycourse.usecase.gateway.DataAccessException;
 import ratemycourse.usecase.gateway.ReviewSubmissionRepository;
+import ratemycourse.usecase.submitreview.SubmitReviewOutputData.Status;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,8 +20,8 @@ class SubmitReviewInteractorTest {
         List<SubmitReviewInputData> saved = new ArrayList<>();
         SubmitReviewInteractor interactor = new SubmitReviewInteractor(code -> Optional.of(COURSE),
                 (ReviewSubmissionRepository) saved::add, output -> {
-                    assertTrue(output.success);
-                    assertEquals("Review submitted for CSC207H1.", output.message);
+                    assertEquals(Status.SUCCESS, output.status);
+                    assertEquals("CSC207H1", output.courseCode);
                 });
 
         interactor.submit(new SubmitReviewInputData(" csc207h1 ", " Fall 2026 ", 5, 3, 4, " Helpful course "));
@@ -34,24 +35,26 @@ class SubmitReviewInteractorTest {
     @Test
     void rejectsInvalidRatingAndUnknownCourseWithoutSaving() {
         List<SubmitReviewInputData> saved = new ArrayList<>();
-        List<String> messages = new ArrayList<>();
+        List<Status> statuses = new ArrayList<>();
         SubmitReviewInteractor interactor = new SubmitReviewInteractor(code -> Optional.empty(),
-                (ReviewSubmissionRepository) saved::add, output -> messages.add(output.message));
+                (ReviewSubmissionRepository) saved::add, output -> statuses.add(output.status));
 
+        interactor.submissionStarted();
         interactor.submit(new SubmitReviewInputData("CSC207H1", "Fall 2026", 6, 3, 4, ""));
         interactor.submit(new SubmitReviewInputData("CSC207H1", "Fall 2026", 5, 3, 4, ""));
 
         assertTrue(saved.isEmpty());
-        assertTrue(messages.get(0).contains("between 1 and 5"));
-        assertTrue(messages.get(1).contains("not found"));
+        assertEquals(Status.SUBMITTING, statuses.get(0));
+        assertEquals(Status.INVALID_RATING, statuses.get(1));
+        assertEquals(Status.COURSE_NOT_FOUND, statuses.get(2));
     }
 
     @Test
     void reportsStorageFailure() {
         SubmitReviewInteractor interactor = new SubmitReviewInteractor(code -> Optional.of(COURSE),
                 submission -> { throw new DataAccessException("disk unavailable"); }, output -> {
-                    assertFalse(output.success);
-                    assertTrue(output.message.contains("disk unavailable"));
+                    assertEquals(Status.STORAGE_FAILURE, output.status);
+                    assertEquals("disk unavailable", output.detail);
                 });
 
         interactor.submit(new SubmitReviewInputData("CSC207H1", "Fall 2026", 5, 3, 4, ""));

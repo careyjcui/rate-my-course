@@ -2,13 +2,12 @@ package ratemycourse.interfaceadapter.submitreview;
 
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
-import ratemycourse.usecase.submitreview.SubmitReviewOutputData;
 
 public final class SubmitReviewViewModel {
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
-    private volatile SubmitReviewOutputData state = new SubmitReviewOutputData(true, "Enter the course and ratings.");
+    private volatile State state = new State(false, "Enter the course and ratings.");
 
-    public SubmitReviewOutputData getState() {
+    public State getState() {
         return state;
     }
 
@@ -20,9 +19,19 @@ public final class SubmitReviewViewModel {
         changes.removePropertyChangeListener(listener);
     }
 
-    void show(SubmitReviewOutputData next) {
-        SubmitReviewOutputData previous = state;
+    void show(State next) {
+        State previous = state;
         state = next;
         changes.firePropertyChange("state", previous, next);
+    }
+
+    public static final class State {
+        public final boolean success;
+        public final String message;
+
+        State(boolean success, String message) {
+            this.success = success;
+            this.message = message;
+        }
     }
 }

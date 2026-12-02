@@ -15,7 +15,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import ratemycourse.interfaceadapter.submitreview.SubmitReviewController;
 import ratemycourse.interfaceadapter.submitreview.SubmitReviewViewModel;
-import ratemycourse.usecase.submitreview.SubmitReviewOutputData;
+import ratemycourse.interfaceadapter.submitreview.SubmitReviewViewModel.State;
 
 /** Swing form for submitting a course review through the UC2 controller. */
 public final class SubmitReviewView extends JPanel {
@@ -30,7 +30,7 @@ public final class SubmitReviewView extends JPanel {
     private final JLabel status = new JLabel();
     private final JButton submit = new JButton("Submit review");
     private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(
-            () -> render((SubmitReviewOutputData) event.getNewValue()));
+            () -> render((State) event.getNewValue()));
 
     public SubmitReviewView(SubmitReviewController controller, SubmitReviewViewModel viewModel) {
         super(new BorderLayout(8, 8));
@@ -88,6 +88,7 @@ public final class SubmitReviewView extends JPanel {
         String workloadValue = selected(workload);
         String commentValue = comment.getText();
         submit.setEnabled(false);
+        controller.submissionStarted();
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() {
@@ -97,7 +98,19 @@ public final class SubmitReviewView extends JPanel {
 
             @Override
             protected void done() {
-                submit.setEnabled(true);
+                try {
+                    get();
+                }
+                catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    controller.reportUnexpectedFailure();
+                }
+                catch (java.util.concurrent.ExecutionException exception) {
+                    controller.reportUnexpectedFailure();
+                }
+                finally {
+                    submit.setEnabled(true);
+                }
             }
         }.execute();
     }
@@ -107,7 +120,7 @@ public final class SubmitReviewView extends JPanel {
         return value == null ? "" : value.toString();
     }
 
-    private void render(SubmitReviewOutputData state) {
+    private void render(State state) {
         status.setText(state.message);
     }
 }

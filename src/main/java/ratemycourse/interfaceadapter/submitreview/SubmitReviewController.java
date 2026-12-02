@@ -10,10 +10,18 @@ public final class SubmitReviewController {
         this.interactor = interactor;
     }
 
+    public void submissionStarted() {
+        interactor.submissionStarted();
+    }
+
     public void submit(String courseCode, String term, String enjoyment, String difficulty, String workload,
             String comment) {
         interactor.submit(new SubmitReviewInputData(courseCode, term, rating(enjoyment), rating(difficulty),
                 rating(workload), comment));
+    }
+
+    public void reportUnexpectedFailure() {
+        interactor.reportUnexpectedFailure();
     }
 
     private static int rating(String value) {
