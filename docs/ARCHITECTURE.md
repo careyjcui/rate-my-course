@@ -1,6 +1,46 @@
 # Rate My Course architecture
 
-One Swing window hosts **Find courses** (Savir, UC1) and **Compare courses** (Jimmy, UC3). The two screens use the same catalog instance. UC3 also runs in the original terminal demo. Carey owns the review submission prototype (UC2), and Lucas owns the saved-course engine (UC4). Their handoffs are below. [Launch instructions](../README.md)
+One Swing window hosts **Find courses** (Savir, UC1), **Submit review** (Carey, UC2), and **Compare courses** (Jimmy, UC3). All three use the same catalog. UC2 and UC3 also share the local review file. Lucas owns the separate saved-course engine (UC4). The standalone UC3 terminal demo uses its own fictional in-memory ratings. [Launch instructions and persistence walkthrough](../README.md)
+
+## Persistent reviews in the Swing application
+
+`AppBuilder.configured()` constructs one `JsonReviewRepository` for the selected catalog, including offline demo mode. It injects that object into `SubmitReviewInteractor` as `ReviewSubmissionRepository` and into `CompareCoursesInteractor` as `ReviewRepository`. UC2 validates the form, checks the catalog, and confirms submission only after the repository saves it. UC3 reads the three ratings through its existing `Review` entity and computes counts and means. Its presenter formats them for display. The interactors, entities, and Swing panels have no file or JSON dependencies.
+
+### File format and failure behavior
+
+The default file is `reviews.json` in the application's working directory. The JVM property `reviews.path` selects a different file. Reads of a missing file return zero reviews. The first save creates any missing parent directories and the file. A valid empty file contains `{"schemaVersion":1,"reviews":[]}`. A zero-byte or whitespace-only file is a storage error because it can also be a truncated write.
+
+A version 1 file with one submission looks like this.
+
+```json
+{
+  "schemaVersion": 1,
+  "reviews": [
+    {
+      "courseCode": "CSC207H1",
+      "term": "Fall 2026",
+      "enjoyment": 5,
+      "difficulty": 2,
+      "workload": 1,
+      "comment": "The labs helped me understand the lectures."
+    }
+  ]
+}
+```
+
+Each save appends one submission in order. Course codes are stripped and uppercased with `Locale.ROOT`. The three ratings are integers from 1 to 5. The repository preserves the term and comment supplied by UC2, including an empty optional comment. The catalog mode selects the source of course metadata. Only student submissions populate the review file.
+
+The DAO uses the project's existing Gson library and the strict UTF-8, versioned JSON convention from Lucas's saved-course DAO. Before appending, it validates the entire file, including required fields, types, duplicate keys, and schema version. It writes a temporary sibling and atomically replaces the destination. A stable sibling lock file (by default `reviews.json.lock`) serializes application writers across processes. Readers see complete documents. An unsupported atomic move, invalid document, or I/O failure raises `DataAccessException`. UC2 reports a failed save and retains the form. UC3 displays **Unavailable** for a failed read. A damaged file can be inspected or restored from a known good copy.
+
+### Refresh after submission
+
+`AppBuilder` observes the UC2 view model's success state and the navigation model's active screen. A confirmed save marks the last comparison for refresh on the Swing event-dispatch thread. Returning to UC3 runs that pair through the existing controller on a `SwingWorker`. If UC3 is already active, it refreshes there. A save during an in-flight comparison schedules one more read before displaying the result. Multiple saves while away need only one refresh. The two input fields retain the student's text, including edits made after the previous comparison.
+
+The panel clears both old columns while loading. A catalog or worker failure replaces the previous comparison with an error. A review read failure keeps the course metadata and marks its statistics unavailable through the existing presenter. The views communicate only with their controllers and observable state.
+
+### Demo profiles and uniqueness
+
+The project blueprint calls for a shared demo-profile selector and one review per profile, course, and term. The merged UC2 form and `SubmitReviewInputData` supply no author identity. Version 1 therefore stores submissions without an author and accepts multiple reviews for the same course and term. Per-profile duplicate checks require a real profile selection and a decision about how to handle existing unattributed reviews.
 
 ## Initial audit
 
@@ -18,11 +58,11 @@ The UC1 and UC3 entity/use-case imports already respected the Dependency Rule. T
 
 **Merge-sensitive paths.** Savir owns the search presenter and browser, so their changes here are limited to integration with the shared window. The shared catalog, entity constructors, gateway signatures and use-case package names are used by multiple branches. Lucas's branch edits a separate set of files at the audited commits. Future screen registration is the likely shared edit point in `AppBuilder.build()` and `ViewManagerModel.Screen`.
 
-## Package map
+## Foundation package map
 
 Paths below are relative to `src/main/java`. The team already uses the compact spellings `dataaccess`, `interfaceadapter` and `usecase` for the course layers `data_access`, `interface_adapter` and `use_case`. Keeping those names preserves imports in Savir's, Jimmy's and Lucas's code.
 
-| Package at shared base | After integration |
+| Package at shared base | After the foundation integration |
 |---|---|
 | `ratemycourse.app` — two independent launchers | `Main` opens the shared window. `AppBuilder` wires both engines. `CompareCoursesMain` launches the console. |
 | `ratemycourse.entity` | Shared `Course` and `Review`. |
@@ -48,6 +88,7 @@ classDiagram
         class ViewManager
         class CourseBrowser
         class CompareCoursesView
+        class SubmitReviewView
     }
     namespace console {
         class ComparisonConsole
@@ -60,6 +101,9 @@ classDiagram
         class CompareCoursesController
         class CompareCoursesPresenter
         class CompareCoursesViewModel
+        class SubmitReviewController
+        class SubmitReviewPresenter
+        class SubmitReviewViewModel
     }
     namespace usecase {
         class SearchInputBoundary
@@ -71,11 +115,16 @@ classDiagram
         class CourseSearchCatalog
         class CourseCatalog
         class ReviewRepository
+        class ReviewSubmissionRepository
+        class SubmitReviewInputBoundary
+        class SubmitReviewInteractor
+        class SubmitReviewOutputBoundary
     }
     namespace dataaccess {
         class HttpCourseCatalog
         class TsvCourseCatalogue
         class DemoReviewRepository
+        class JsonReviewRepository
     }
     namespace entity {
         class Course
@@ -87,6 +136,16 @@ classDiagram
     ViewManager --> ViewManagerModel
     ViewManager o-- CourseBrowser
     ViewManager o-- CompareCoursesView
+    ViewManager o-- SubmitReviewView
+    SubmitReviewView --> SubmitReviewController
+    SubmitReviewView --> SubmitReviewViewModel
+    SubmitReviewController --> SubmitReviewInputBoundary
+    SubmitReviewInteractor ..|> SubmitReviewInputBoundary
+    SubmitReviewInteractor --> CourseCatalog
+    SubmitReviewInteractor --> ReviewSubmissionRepository
+    SubmitReviewInteractor --> SubmitReviewOutputBoundary
+    SubmitReviewPresenter ..|> SubmitReviewOutputBoundary
+    SubmitReviewPresenter --> SubmitReviewViewModel
     CourseBrowser --> SearchController
     CourseBrowser --> SearchViewModel
     SearchController --> SearchInputBoundary
@@ -111,11 +170,13 @@ classDiagram
     TsvCourseCatalogue ..|> CourseCatalog
     TsvCourseCatalogue ..|> CourseSearchCatalog
     DemoReviewRepository ..|> ReviewRepository
+    JsonReviewRepository ..|> ReviewRepository
+    JsonReviewRepository ..|> ReviewSubmissionRepository
     CourseCatalog --> Course
     ReviewRepository --> Review
 ```
 
-UC2's `SubmitReviewExample` and the base UC4 input class are standalone. Lucas's separate branch adds `SavedCoursesInteractor → SavedCourseRepository → SavedCourseList` and uses the existing `CourseCatalog`. Those classes become part of the shared diagram when his feature lands.
+The diagram shows the wired Swing features and the console. Lucas's merged UC4 engine uses `SavedCoursesInteractor → SavedCourseRepository → SavedCourseList` and the existing `CourseCatalog`. Carey's original `SubmitReviewExample` remains a standalone prototype.
 
 ## Dependency Rule and data ownership
 
@@ -126,13 +187,14 @@ An interactor can call a presenter or fetch data without importing Swing, Gson o
 | Official course metadata, shared | `CourseCatalog.findByCode(normalizedCode)` | One `Course`, an empty `Optional` for an unknown code, or `DataAccessException` for a failed read. Preserve missing credits and calendar links. |
 | Official catalog search, shared with UC1 | `CourseSearchCatalog.search(query, page, pageSize)` | Returns a `CourseSearchPage` with course entities, total and pagination. `HttpCourseCatalog` is the only client for the standalone UofT API. |
 | User ratings, Carey / Jimmy | `ReviewRepository.findByCourseCode(normalizedCode)` | A successful empty list means zero reviews. A failed read means the count and averages are unknown. Each `Review` carries enjoyment, difficulty and workload ratings from 1–5. |
+| Review submissions, Carey | `ReviewSubmissionRepository.save(submission)` | Saves course, term, ratings, and comment. A normal return confirms that the local file was replaced successfully. |
 | Saved references, Lucas's branch | `SavedCourseRepository.load/addIfAbsent/removeIfPresent` | Membership belongs to a profile and uses course codes. The interactor checks the official catalog when required. The repository stores profile membership independently. |
 
 ## AppBuilder and navigation
 
 1. `Main` starts Swing on the event-dispatch thread. `AppBuilder.configured()` chooses one catalog object and passes it as both the search and exact-lookup interfaces. A `catalogue.path` takes priority, followed by `catalogue.mode=demo`, followed by HTTP. The existing `catalogue.api` override selects the HTTP base URL. Review data has its own repository and visible source label.
 2. `build()` creates a view model and presenter for each feature, injects gateways and presenter into the interactor, then gives the view its controller and model. `comparisonController(...)` also serves the console's `createConsole(...)` factory. The standalone console retains its original live-catalog/demo-review configuration.
-3. `ViewManager.addView(screen, panel)` registers one card and navigation button. Search opens first. A button changes `ViewManagerModel`, whose property-change listener selects the matching card. Switching cards retains the existing controller, selection, inputs and results.
+3. `ViewManager.addView(screen, panel)` registers one card and navigation button. Search opens first. A button changes `ViewManagerModel`, whose property-change listener selects the matching card. Switching cards preserves the inputs and selection. After a review is saved, opening the comparison card refreshes its last requested pair.
 4. The search browser subscribes when attached and renders the latest immutable presenter state on the event-dispatch thread. UC3's model emits an event for each immutable state. Its Swing view subscribes when attached, posts rendering to the event-dispatch thread, and unsubscribes when removed. Both views use background workers for catalog requests.
 
 The canonical example also centralizes wiring, shares one data-access implementation across use cases, and lets the view manager listen for navigation changes. This project uses the JDK listener support already present in UC3. [ca-login AppBuilder](https://github.com/CSC207-2026F-UofT/ca-login/blob/main/src/main/java/app/AppBuilder.java) · [Main](https://github.com/CSC207-2026F-UofT/ca-login/blob/main/src/main/java/app/Main.java) · [ViewManager](https://github.com/CSC207-2026F-UofT/ca-login/blob/main/src/main/java/view/ViewManager.java)
@@ -171,12 +233,12 @@ sequenceDiagram
 | Owner | Files and responsibility | Next integration step |
 |---|---|---|
 | **Savir · UC1** | `usecase/search`, `interfaceadapter/search`, `view/CourseBrowser.java` and search tests | Search, filtering, paging, retry and inspection run in the first card. If the group wants actions on a selected row, pass its course code to the destination feature's controller and coordinate navigation through the shared model. |
-| **Carey · UC2** | `SubmitReviewExample.java`, future review engine, review storage and form | Adapt the existing form into a panel. Define the submit input/output boundaries and a write interface in `ratemycourse.usecase`. Have the storage adapter implement both that write contract and UC3's read contract. Inject the same instance for both engines and update the source label. Add a submit-then-compare test. |
-| **Jimmy · UC3** | `usecase/compare`, `interfaceadapter/compare`, `view/CompareCoursesView.java`, `console`, comparison tests | Both front ends work. When Carey's storage lands, verify that a submitted review changes the displayed count and averages and that unavailable reads still affect only their own column. |
-| **Lucas · UC4** | Early `use_case/save_course` on shared main. On `uc4-manage-saved-courses`: `entity/SavedCourseList`, `usecase/savedcourses`, `SavedCourseRepository`, in-memory/JSON repositories and tests | Bring the existing feature through team review. Add its controller, presenter, model and panel. Construct `SavedCoursesInteractor(repository, lookupCatalog, output)` with one saved repository per application and the existing exact-lookup catalog. Register its screen in the shell. |
+| **Carey · UC2** | `usecase/submitreview`, `interfaceadapter/submitreview`, `view/SubmitReviewView.java` and submission tests | Coordinate author identity and duplicate handling when the team introduces the shared profile selector. |
+| **Jimmy · UC3** | `usecase/compare`, `interfaceadapter/compare`, `view/CompareCoursesView.java`, `console`, comparison tests | The Swing workflow tests exercise refreshed counts, averages, and failure states after a submission. |
+| **Lucas · UC4** | `entity/SavedCourseList`, `usecase/savedcourses`, `SavedCourseRepository`, in-memory/JSON repositories and tests | Integrate the saved-course controller, presenter, model and panel with the shell when ready. |
 | **Shared · coordinate with affected owners** | `app`, `ViewManagerModel`, `view/ViewManager`, `entity`, `usecase/gateway`, `dataaccess` and the architecture guide | Add one `Screen` value and one `views.addView(...)` call per finished screen. Give each engine only the gateway operations that it consumes. |
 
-**Decisions for the group.** Agree on review persistence, how term/comment/profile data relate to a rating, and when both front ends should switch from fictional to submitted reviews. Agree on the profile ID source and location for Lucas's JSON store. Decide whether selecting a search result should prefill comparison, submission or saving.
+**Decisions for the group.** Agree on the shared profile ID source and the location for Lucas's JSON store. Decide whether selecting a search result should prefill comparison, submission or saving.
 
 ## Verification
 
@@ -185,8 +247,11 @@ sequenceDiagram
 | Shared base `a5a6b62` before edits | 100 tests passed | 0 violations |
 | Foundation on shared base | 103 tests passed | 0 violations |
 | Temporary export of UC4 `3edab4f` with foundation Java changes | 199 tests passed, including 96 UC4 cases | 0 violations |
+| Persistent reviews on merged UC2 `374acd1` | 239 tests passed | 0 violations |
 
-All three builds compiled and packaged under Java 11, with zero failed, errored or skipped tests. The final suites ran headless with Maven offline. HTTP adapter tests exercise both endpoints with loopback servers. The temporary UC4 build checked source and test compatibility without changing branch history. In separate launch checks, the original console accepted `q` and the actual Swing window displayed all eight offline demo courses.
+The first three builds compiled and packaged under Java 11, with zero failed, errored or skipped tests. Their final suites ran headless with Maven offline. HTTP adapter tests exercise both endpoints with loopback servers. The temporary UC4 build checked source and test compatibility without changing branch history. In separate launch checks, the original console accepted `q` and the actual Swing window displayed all eight offline demo courses.
+
+The persistent review suite uses temporary files. Its Swing tests cover automatic refresh, overlapping submission and comparison, restart, and failure recovery. A separate Java 11 smoke test launched `Main` in two successive JVMs with an isolated review file and the offline catalog. A CSC207H1 review submitted in the first window appeared on return to the comparison and after relaunch with the same three averages. MAT137Y1 remained at zero reviews.
 
 Three new tests cover navigation notifications, exact lookup in an offline catalog, and an assembled Swing workflow. The workflow searches the bundled fixture, compares two records with injected reviews, navigates back to the original selection, and clears both result columns after invalid input. Run `mvn clean verify` to reproduce the foundation checks. The project uses the course's headless acceptance-testing approach for an existing Swing application. [SweetHomeMockInternship](https://github.com/CSC207-2026F-UofT/SweetHomeMockInternship) · [CSC207 course notes](https://github.com/CSC207-UofT/207-course-notes)
 

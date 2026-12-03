@@ -1,12 +1,23 @@
 # Rate My Course
 
-Open the shared Swing application to find, inspect, and compare UofT courses. With JDK 11 and Maven 3.9, run the following from the repository root.
+Open the shared Swing application to find UofT courses, submit reviews, and compare course ratings. With JDK 11 and Maven 3.9, run the following from the repository root.
 
 ```sh
 mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main"
 ```
 
-Add `"-Dcatalogue.mode=demo"` for an offline walkthrough. Find **CSC207H1**, then open **Compare courses** and enter **CSC207H1** and **MAT137Y1**. Both screens use the same eight-record catalog in demo mode. The original console command is below.
+Add `"-Dcatalogue.mode=demo"` to use the eight-course offline catalog. The Swing application saves submitted reviews to `reviews.json` in its working directory. Set `"-Dreviews.path=path/to/reviews.json"` to use another file.
+
+To try persistence with a separate file, run this command twice from the same directory.
+
+```sh
+mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main" "-Dcatalogue.mode=demo" "-Dreviews.path=target/manual-check/reviews.json"
+```
+
+1. On the first run, compare **CSC207H1** with **MAT137Y1**. A fresh file gives both courses zero reviews.
+2. Open **Submit review** and enter **CSC207H1**, a term, and ratings of **5**, **2**, and **1**. Submit and wait for confirmation.
+3. Return to **Compare courses**. CSC207H1 now shows one review and averages of **5.00**, **2.00**, and **1.00**. MAT137Y1 still has zero reviews.
+4. Close the window and run the same command again. Compare the same two courses and check that the results match. Maven clears this walkthrough's `target` directory when you run `clean`.
 
 The team guide includes the initial audit, diagrams, shared contracts, and integration steps for all four owners. [Architecture guide](docs/ARCHITECTURE.md)
 
@@ -46,7 +57,7 @@ The demo needs an internet connection. The first lookup can take a minute while 
 ### Team integration
 
 - **Savir (UC1) and Lucas (UC4)** can reuse `ratemycourse.entity.Course`, `Review` and the read interfaces in `ratemycourse.usecase.gateway` when their own interactors need course or review data. The catalog returns an empty `Optional` for an unknown code and raises `DataAccessException` on a failed lookup.
-- **Carey (UC2)** can implement `ReviewRepository.findByCourseCode` and return one `Review` per stored review for the normalized code. Return an empty list for a successful lookup with no reviews and throw `DataAccessException` on a read failure. Supply the adapter and its source label in `AppBuilder`. UC3 handles counts and averaging.
+- **Carey (UC2)** owns review submission. The Swing application's `JsonReviewRepository` implements the submission and comparison gateways. UC2 confirms each save and UC3 calculates counts and averages from the stored ratings.
 - **Jimmy (UC3)** maintains the Swing and console comparison views. Both call the same comparison engine and subscribe to its view model.
 
 ## Team project notes

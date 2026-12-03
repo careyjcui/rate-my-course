@@ -36,3 +36,8 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### Local review storage ###
+reviews.json
+reviews.json.lock
+.reviews-*.tmp

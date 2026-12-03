@@ -31,7 +31,7 @@ public final class CompareCoursesViewModel {
         update(new State(List.of(first, second), ""));
     }
 
-    void showError(String message) {
+    public void showError(String message) {
         update(new State(List.of(), message));
     }
 

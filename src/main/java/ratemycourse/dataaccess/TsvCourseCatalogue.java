@@ -6,6 +6,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -32,6 +34,14 @@ public final class TsvCourseCatalogue implements CourseSearchCatalog, CourseCata
     }
 
     public TsvCourseCatalogue(Source source) { this.source = Objects.requireNonNull(source); }
+
+    public static TsvCourseCatalogue bundledDemo() {
+        return new TsvCourseCatalogue(() -> TsvCourseCatalogue.class.getResourceAsStream("/demo-courses.tsv"));
+    }
+
+    public static TsvCourseCatalogue fromFile(String path) {
+        return new TsvCourseCatalogue(() -> Files.newInputStream(Path.of(path)));
+    }
 
     @Override
     public Optional<Course> findByCode(String code) throws DataAccessException {
