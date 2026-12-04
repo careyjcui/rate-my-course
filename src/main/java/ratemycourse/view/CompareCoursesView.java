@@ -28,8 +28,10 @@ public final class CompareCoursesView extends JPanel {
     private final JTextArea right = columnArea("Second course results");
     private final CompareCoursesController controller;
     private final CompareCoursesViewModel model;
-    private final PropertyChangeListener listener = event ->
-            SwingUtilities.invokeLater(() -> render((State) event.getNewValue()));
+    private String lastFirstCode;
+    private String lastSecondCode;
+    private boolean refreshPending;
+    private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(this::renderWhenReady);
 
     public CompareCoursesView(CompareCoursesController controller, CompareCoursesViewModel model, String catalogLabel) {
         super(new BorderLayout());
@@ -48,7 +50,7 @@ public final class CompareCoursesView extends JPanel {
         columns.add(new JScrollPane(left));
         columns.add(new JScrollPane(right));
         add(columns, BorderLayout.CENTER);
-        compare.addActionListener(event -> submit());
+        compare.addActionListener(event -> compare(first.getText(), second.getText()));
         first.addActionListener(event -> compare.doClick());
         second.addActionListener(event -> compare.doClick());
     }
@@ -74,7 +76,7 @@ public final class CompareCoursesView extends JPanel {
     public void addNotify() {
         super.addNotify();
         model.addListener(listener);
-        render(model.getState());
+        renderWhenReady();
     }
 
     @Override
@@ -83,9 +85,23 @@ public final class CompareCoursesView extends JPanel {
         super.removeNotify();
     }
 
-    private void submit() {
-        String firstCode = first.getText();
-        String secondCode = second.getText();
+    /** Called on the EDT after a confirmed submission, including one that finishes while a comparison is running. */
+    public void reviewsChanged() {
+        refreshPending = lastFirstCode != null;
+        refreshIfNeeded();
+    }
+
+    /** Refresh the last requested pair on return, leaving any edits in the input fields intact. */
+    public void refreshIfNeeded() {
+        if (refreshPending && isVisible() && compare.isEnabled()) {
+            refreshPending = false;
+            compare(lastFirstCode, lastSecondCode);
+        }
+    }
+
+    private void compare(String firstCode, String secondCode) {
+        lastFirstCode = firstCode;
+        lastSecondCode = secondCode;
         setBusy(true);
         status.setText("Checking courses. The catalog may take a minute to wake up.");
         left.setText("");
@@ -99,19 +115,27 @@ public final class CompareCoursesView extends JPanel {
 
             @Override
             protected void done() {
-                setBusy(false);
                 try {
                     get();
                 }
                 catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
-                    status.setText("Comparison was interrupted. Please retry.");
+                    model.showError("Comparison was interrupted. Please retry.");
                 }
                 catch (ExecutionException exception) {
-                    status.setText("Comparison could not finish. Please retry.");
+                    model.showError("Comparison could not finish. Please retry.");
                 }
+                setBusy(false);
+                refreshIfNeeded();
+                renderWhenReady();
             }
         }.execute();
+    }
+
+    private void renderWhenReady() {
+        if (compare.isEnabled() && !refreshPending) {
+            render(model.getState());
+        }
     }
 
     private void setBusy(boolean busy) {
