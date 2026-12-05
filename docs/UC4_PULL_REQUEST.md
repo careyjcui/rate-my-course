@@ -32,8 +32,9 @@ Confirmed removal updates the display without reloading catalog metadata.
   catalog/storage failures, listener updates, reattachment, and all-card navigation during blocked storage/network work.
 - Temporary directories isolate persistence tests. HTTP adapter tests use loopback fixtures.
 - Automated captures exercise actual assembled Swing components and a fresh repository with failing metadata lookups.
-- **Manual desktop smoke test remains outstanding:** the native computer-use helper was unavailable after retries/reset.
-  Main launched, but no desktop interaction could be completed. This PR remains draft until that check is done.
+- **Manual desktop smoke test passed on December 5, 2026:** the repository user completed all eight walkthrough steps
+  and reported no unexpected errors, including persistence/removal after restart, profile separation, API outage handling,
+  and storage-error recovery. This was user-performed verification; Codex's desktop-control tools remained unavailable.
 
 ## GUI screenshots
 
@@ -56,4 +57,4 @@ The original blueprint is absent. Confirm UC1 button placement and provisional `
 authors, so coordinate that migration and uniqueness rule with Carey. The existing JSON saved-course DAO requires its
 parent directory to exist and synchronizes one instance only. Slow metadata loads delay UC4 operation buttons while
 navigation stays responsive. Potential conflicts: AppBuilder, navigation enum, CourseBrowser, architecture documentation.
-Based on main `7a9da83`, after PR #10. Do not merge until reviewed and manual verification is completed.
+Based on main `7a9da83`, after PR #10. Manual verification is complete; the PR is ready for team review.

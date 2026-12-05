@@ -363,6 +363,11 @@ Agree on a shared profile selector and UC2 author migration. UC4's JSON location
 | Persistent reviews on merged UC2 `374acd1` | 239 tests passed | 0 violations |
 | UC4 GUI on merged PR #10 `7a9da83` | 254 tests passed | 0 violations |
 
+On December 5, 2026, the repository user manually completed all eight UC4 walkthrough steps and reported no unexpected
+errors across all four use cases, restarts, profile separation, an API outage, and storage-error recovery.
+This desktop verification was performed by the user; Codex's desktop-control tools remained unavailable.
+See [the recorded results and reproduction steps](UC4_VERIFICATION.md).
+
 The first three builds compiled and packaged under Java 11, with zero failed, errored or skipped tests. Their final suites ran headless with Maven offline. HTTP adapter tests exercise both endpoints with loopback servers. The temporary UC4 build checked source and test compatibility without changing branch history. In separate launch checks, the original console accepted `q` and the actual Swing window displayed all eight offline demo courses.
 
 The persistent review suite uses temporary files. Its Swing tests cover automatic refresh, overlapping submission and comparison, restart, and failure recovery. A separate Java 11 smoke test launched `Main` in two successive JVMs with an isolated review file and the offline catalog. A CSC207H1 review submitted in the first window appeared on return to the comparison and after relaunch with the same three averages. MAT137Y1 remained at zero reviews.

@@ -37,12 +37,29 @@ A new assembly reads the same stored reference while catalog lookups fail:
 
 ![Saved reference retained during catalog outage](images/uc4-metadata-unavailable.png)
 
-## Manual desktop walkthrough — outstanding
+## Manual desktop walkthrough — passed
 
-The shared Main was launched successfully, but both desktop automation interfaces reported
-`Computer Use native pipe is unavailable ... The system cannot find the file specified (os error 2)`.
-Retries and a JavaScript session reset did not restore the helper. No native-window clicks or visual desktop smoke test
-could be completed. The automated workflow and captures above passed; run this walkthrough before marking the PR ready.
+On **December 5, 2026**, the repository user manually completed all eight steps below and reported that they passed without
+unexpected errors. This is user-performed desktop verification; Codex's desktop-control tools remained unavailable.
+The user also supplied the expected storage-error message after deliberately corrupting the test JSON, confirming that
+the application reported the error without crashing, then confirmed completion of the full walkthrough including recovery.
+
+| Step | Check | User-reported result |
+|---|---|---|
+| 1 | UC1 inspection, Save selected course, UC4 confirmation and metadata | Passed |
+| 2 | Duplicate prevention and saved-course order | Passed |
+| 3 | UC2 review submission and confirmation | Passed |
+| 4 | UC3 review counts/averages and navigation through all four screens | Passed |
+| 5 | Saved-course/review persistence and removal surviving restart | Passed |
+| 6 | Separate saved lists for different demo profiles | Passed |
+| 7 | Retained references, removal, and responsive navigation during an API outage | Passed |
+| 8 | Clear storage errors without a crash, followed by backup restoration and recovery | Passed |
+
+The initial restart attempt selected a new timestamped test directory, which correctly appeared empty. Reusing the
+original directory restored access to both saved references and the review. For persistence checks, keep the same
+`savedcourses.path`, `reviews.path`, and `profile.id` across launches; do not regenerate a timestamped directory.
+
+### Reproduce the walkthrough
 
 Use JDK 11 and create `target/manual-uc4` first. Run the following command twice with the same files:
 

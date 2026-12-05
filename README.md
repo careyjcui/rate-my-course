@@ -29,7 +29,7 @@ placement must be confirmed against that document. A shared identity system requ
 
 ![Saved courses with current course information](docs/images/uc4-saved-courses.png)
 
-See the [UC4 walkthrough, capture method, and remaining manual check](docs/UC4_VERIFICATION.md).
+See the [UC4 walkthrough, capture method, and completed manual verification](docs/UC4_VERIFICATION.md).
 
 To try persistence with a separate file, run this command twice from the same directory.
 
