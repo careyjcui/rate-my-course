@@ -37,7 +37,13 @@ public final class SavedCoursesView extends JPanel {
     private final DefaultListModel<String> rows = new DefaultListModel<>();
     private final JList<String> courses = new JList<>(rows);
     private final JTextArea details = new JTextArea();
-    private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(this::render);
+    private final PropertyChangeListener listener = event -> {
+        if (SwingUtilities.isEventDispatchThread()) {
+            render();
+        } else {
+            SwingUtilities.invokeLater(this::render);
+        }
+    };
     private State rendered;
     private boolean busy;
     private boolean refreshRequested;
@@ -170,10 +176,19 @@ public final class SavedCoursesView extends JPanel {
     }
 
     private void render() {
+        State state = model.getState();
         if (busy) {
+            if (rendered == null || !rendered.profileId.equals(state.profileId)) {
+                rendered = state;
+                rows.clear();
+                courses.clearSelection();
+                details.setText("Select a saved course to inspect its information.");
+                status.setText(state.message);
+                profileLabel.setText("Demo profile: " + state.profileId);
+                updateButtons();
+            }
             return;
         }
-        State state = model.getState();
         if (state != rendered) {
             int selected = courses.getSelectedIndex();
             String code = rendered != null && selected >= 0 ? rendered.courses.get(selected).code : null;

@@ -176,6 +176,57 @@ class SavedCoursesIntegrationTest {
         }
     }
 
+    @Test
+    void switchingProfilesDuringLoadClearsOldRowsBeforeTheRequestFinishes() throws Exception {
+        JsonSavedCourseRepository repository = new JsonSavedCourseRepository(directory.resolve("switching.json"));
+        repository.addIfAbsent("Alice", "CSC207H1");
+        repository.addIfAbsent("Bob", "MAT137Y1");
+        CountDownLatch lookupStarted = new CountDownLatch(1);
+        CountDownLatch releaseLookup = new CountDownLatch(1);
+        AtomicBoolean blockLookup = new AtomicBoolean();
+        CourseCatalog delayedCatalog = code -> {
+            if (blockLookup.get()) {
+                lookupStarted.countDown();
+                try {
+                    assertTrue(releaseLookup.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new DataAccessException("Catalog lookup interrupted.", exception);
+                }
+            }
+            return catalog.findByCode(code);
+        };
+        ViewManager shell = open(builder(repository, delayedCatalog, "Alice"));
+        try {
+            SavedCoursesView saved = child(shell, SavedCoursesView.class);
+            navigate(shell, "Saved courses");
+            awaitReady(saved, "1 saved course.");
+            assertTrue(edt(() -> list(saved).getModel().getElementAt(0).toString().contains("CSC207H1")));
+
+            blockLookup.set(true);
+            edt(() -> {
+                button(saved, "Refresh").doClick(0);
+                return null;
+            });
+            assertTrue(lookupStarted.await(5, TimeUnit.SECONDS), "The UC4 background load should be in progress.");
+            selectProfile(shell, "Bob");
+            edt(() -> {
+                assertEquals(0, list(saved).getModel().getSize(), "Alice's rows must clear while her load is blocked.");
+                assertTrue(children(saved, JLabel.class).stream()
+                        .anyMatch(label -> "Demo profile: Bob".equals(label.getText())));
+                return null;
+            });
+
+            blockLookup.set(false);
+            releaseLookup.countDown();
+            awaitReady(saved, "1 saved course.");
+            assertTrue(edt(() -> list(saved).getModel().getElementAt(0).toString().contains("MAT137Y1")));
+        } finally {
+            releaseLookup.countDown();
+            close(shell);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"missing", "offline", "blank"})
     void retainsReferencesWithoutMetadataAndRemovesWithoutAnyCatalogLookup(String mode) throws Exception {

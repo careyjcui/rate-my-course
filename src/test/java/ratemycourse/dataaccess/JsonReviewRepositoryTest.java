@@ -220,6 +220,27 @@ class JsonReviewRepositoryTest {
         assertEquals(2, repository.findByCourseCode("CSC207H1").size());
     }
 
+    @Test
+    void schemaVersionOneReadsWhenReviewsPrecedeTheRootVersion() throws Exception {
+        Path path = directory.resolve("legacy-reordered.json");
+        Files.writeString(path, "{\"reviews\":[" + ROW + "],\"schemaVersion\":1}");
+        JsonReviewRepository repository = new JsonReviewRepository(path);
+
+        assertEquals(1, repository.findByCourseCode("CSC207H1").size());
+        assertEquals(ReviewSubmissionRepository.SaveResult.SAVED, repository.saveIfUnique(
+                new SubmitReviewInputData("CSC207H1", "Fall 2026", 2, 2, 2, "new", "Alice")));
+        JsonObject migrated = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+        assertEquals(2, migrated.get("schemaVersion").getAsInt());
+        assertEquals("", migrated.getAsJsonArray("reviews").get(0).getAsJsonObject().get("profileId").getAsString());
+    }
+
+    @Test
+    void eachSchemaVersionRequiresItsExactReviewFields() throws Exception {
+        String v1WithProfile = ROW.replace("\"comment\":\"\"", "\"comment\":\"\",\"profileId\":\"Alice\"");
+        assertRejected("{\"schemaVersion\":1,\"reviews\":[" + v1WithProfile + "]}");
+        assertRejected("{\"schemaVersion\":2,\"reviews\":[" + ROW + "]}");
+    }
+
     private void assertRejected(String document) throws Exception {
         Path path = directory.resolve("reviews.json");
         Files.writeString(path, document);

@@ -110,7 +110,8 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
             reader.beginObject();
             boolean versionSeen = false;
             int version = 0;
-            List<SubmitReviewInputData> reviews = null;
+            boolean reviewsSeen = false;
+            List<Map<String, String>> rows = null;
             while (reader.hasNext()) {
                 String name = reader.nextName();
                 if ("schemaVersion".equals(name) && !versionSeen) {
@@ -118,12 +119,13 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
                     version = Integer.parseInt(reader.nextString());
                     require(version == 1 || version == 2);
                     versionSeen = true;
-                } else if ("reviews".equals(name) && reviews == null && versionSeen) {
+                } else if ("reviews".equals(name) && !reviewsSeen) {
                     require(reader.peek() == JsonToken.BEGIN_ARRAY);
-                    reviews = new ArrayList<>();
+                    reviewsSeen = true;
+                    rows = new ArrayList<>();
                     reader.beginArray();
                     while (reader.hasNext()) {
-                        reviews.add(readReview(reader, version));
+                        rows.add(readReviewFields(reader));
                     }
                     reader.endArray();
                 } else {
@@ -131,22 +133,31 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
                 }
             }
             reader.endObject();
-            require(versionSeen && reviews != null && reader.peek() == JsonToken.END_DOCUMENT);
+            require(versionSeen && reviewsSeen && reader.peek() == JsonToken.END_DOCUMENT);
+            List<SubmitReviewInputData> reviews = new ArrayList<>();
+            for (Map<String, String> fields : rows) {
+                reviews.add(readReview(fields, version));
+            }
             return new ReadResult(reviews);
         } catch (IOException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
             throw new DataAccessException("Review storage is unreadable or invalid.", ex);
         }
     }
 
-    private static SubmitReviewInputData readReview(JsonReader reader, int version) throws IOException, DataAccessException {
+    private static Map<String, String> readReviewFields(JsonReader reader) throws IOException, DataAccessException {
         Map<String, String> fields = new HashMap<>();
         reader.beginObject();
         while (reader.hasNext()) {
             String name = reader.nextName();
-            require(reader.peek() == FIELDS.get(name) && !fields.containsKey(name));
+            JsonToken expected = FIELDS.get(name);
+            require(expected != null && reader.peek() == expected && !fields.containsKey(name));
             fields.put(name, reader.nextString());
         }
         reader.endObject();
+        return fields;
+    }
+
+    private static SubmitReviewInputData readReview(Map<String, String> fields, int version) throws DataAccessException {
         require(version == 1 ? fields.size() == FIELDS.size() - 1 : fields.size() == FIELDS.size());
         String profileId = version == 1 || fields.get("profileId").isEmpty() ? null : fields.get("profileId");
         return validated(new SubmitReviewInputData(fields.get("courseCode"), fields.get("term"),
