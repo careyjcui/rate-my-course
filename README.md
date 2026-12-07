@@ -9,6 +9,17 @@ mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main"
 
 Add `"-Dcatalogue.mode=demo"` to use the eight-course offline catalog. The Swing application saves submitted reviews to `reviews.json` in its working directory. Set `"-Dreviews.path=path/to/reviews.json"` to use another file.
 
+### Full-catalogue presentation
+
+From the repository root with Python 3.9+ and JDK 11, run the first command once. Run the second whenever you want to reopen the demo.
+
+```sh
+python scripts/demo.py generate
+python scripts/demo.py launch
+```
+
+The demo includes 15,585 native author-aware synthetic reviews. Review and saved-course files live in `.demo-data/2026-27/` and survive Maven clean. The repository includes the Maven Wrapper. The default launch uses the live catalogue. After the first online launch, `python scripts/demo.py launch --offline` selects the pinned 6,497-course catalogue. [Demo data, course list and verification](docs/DEMO_REVIEWS.md)
+
 ### Saved courses (UC4)
 
 Select a result in **Find courses**, inspect its information, and click **Save selected course**. The application opens
