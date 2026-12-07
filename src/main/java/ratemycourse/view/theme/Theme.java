@@ -3,7 +3,7 @@ package ratemycourse.view.theme;
 import java.awt.Color;
 import java.awt.Font;
 
-/** Local presentation tokens. Logical fonts follow the platform's installed font mappings. */
+/** Local presentation tokens. Java falls back to its logical Dialog font where Segoe UI is unavailable. */
 public final class Theme {
     public static final Color NAVY = new Color(0x142D52);
     public static final Color BLUE = new Color(0x245AD3);
@@ -26,12 +26,12 @@ public final class Theme {
     public static final int CONTROL = 36;
     public static final int RADIUS = 14;
 
-    public static final Font SMALL = new Font(Font.SANS_SERIF, Font.PLAIN, 13);
-    public static final Font BODY = new Font(Font.SANS_SERIF, Font.PLAIN, 15);
+    public static final Font BODY = new Font("Segoe UI", Font.PLAIN, 15);
+    public static final Font SMALL = BODY.deriveFont(13f);
     public static final Font LABEL = SMALL.deriveFont(Font.BOLD);
     public static final Font ACTION = BODY.deriveFont(Font.BOLD, 14f);
     public static final Font SECTION = BODY.deriveFont(Font.BOLD, 18f);
-    public static final Font TITLE = new Font(Font.SERIF, Font.BOLD, 32);
+    public static final Font TITLE = BODY.deriveFont(Font.BOLD, 32f);
 
     private Theme() {
     }

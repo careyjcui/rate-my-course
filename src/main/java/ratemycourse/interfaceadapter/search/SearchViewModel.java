@@ -45,13 +45,19 @@ public final class SearchViewModel {
         public final String code;
         public final String title;
         public final String label;
+        public final String metadata;
+        public final List<String> calendarLinks;
+        /** Standalone plain-text details, including the original listing addresses. */
         public final String details;
 
-        Row(String code, String title, String details) {
+        Row(String code, String title, String metadata, List<String> calendarLinks) {
             this.code = code;
             this.title = title;
             this.label = code + " — " + title;
-            this.details = details;
+            this.metadata = metadata;
+            this.calendarLinks = List.copyOf(calendarLinks);
+            this.details = metadata + "\n\nOfficial listings:\n"
+                    + (calendarLinks.isEmpty() ? "Not provided" : String.join("\n", calendarLinks));
         }
 
         @Override

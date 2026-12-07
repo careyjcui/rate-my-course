@@ -4,7 +4,7 @@ Phase 1 restyles the Find courses and Compare courses cards in the shared Swing 
 
 ## Applying the theme
 
-Build Swing components on the event-dispatch thread. Import the factories from `ratemycourse.view.theme.DashboardUi` and the colour, font, and spacing constants from `Theme`. Styling is local to the component receiving it. The system uses Java 11 logical fonts, which map to installed fonts on each platform.
+Build Swing components on the event-dispatch thread. Import the factories from `ratemycourse.view.theme.DashboardUi` and the colour, font, and spacing constants from `Theme`. Styling is local to the component receiving it. Headings, controls and course metadata share Segoe UI, with Java's logical Dialog font as the system fallback.
 
 | Purpose | Component or factory | Usage |
 | --- | --- | --- |
@@ -13,6 +13,7 @@ Build Swing components on the event-dispatch thread. Import the factories from `
 | Actions | `primary`, `secondary`, `destructive`, `actions` | Use blue for the main action, an outlined button for paging or retry, and the destructive style for removal. Keep descriptive button text. |
 | Feedback | `status`, `state` | Show the presenter’s message. Pair errors and confirmations with text. `Theme.ERROR`, `Theme.WARNING`, and `Theme.SUCCESS` supply the corresponding colours. |
 | Results and reading | `CourseListRenderer`, `split`, `readingArea`, `scroll` | The renderer consumes a search row’s code and title. Selection adds a leading rule and bold title. The split divider resizes both panes. Reading areas wrap, scroll, and support copying. |
+| Official calendar links | `OfficialListings` | Supply the course code and calendar addresses from the view model. One link opens directly. Multiple listings appear in a keyboard-accessible menu. A tooltip gives the destination and a failed browser launch offers the address for copying. |
 | Review averages | `RatingIndicator` | Pass the metric name and presenter-formatted value. The indicator shows the number and its magnitude on the five-point scale. Missing values keep their exact text and have no filled segments. |
 
 For example, a primary action remains a regular button with its normal listener and keyboard bindings.
@@ -31,6 +32,10 @@ DashboardUi.formItem(form, submit, 1, 0);
 - **Comparison.** Each successful result creates two equal-width cards. Selectable official metadata scrolls independently above the aligned rating rows. A zero count, an unavailable count and an unavailable average retain their distinct presenter text. Difficulty and workload use the same neutral scale as enjoyment.
 - **Refresh.** A successful UC2 submission can arrive while a comparison is in flight. Keep the pending-refresh check in the worker completion path and refresh the last requested pair independently of the current field contents. A failed request removes both previous cards.
 - **Source attribution.** Render `CompareCoursesViewModel.reviewSource` verbatim after the source label. The demo-data branch can supply “Synthetic demonstration reviews” through that field.
+
+## Missing credits in the live catalogue
+
+During Phase 1 verification, both the search response and the exact-code response returned `"credits": null` for CSC207H1 and PSY100H1. The shared `HttpCourseCatalog` adapter preserves a JSON number as a decimal and a missing or null value as an empty optional. Both presenters display that empty value as “Not provided”. Adapter tests exercise a fractional credit value, zero and null. [CSC207H1 response](https://unofficial-uoft-course-api-26-27.onrender.com/courses/CSC207H1) · [PSY100H1 response](https://unofficial-uoft-course-api-26-27.onrender.com/courses/PSY100H1)
 
 ## Phase 2 integration
 

@@ -13,7 +13,7 @@ import javax.swing.SwingConstants;
 public final class RatingIndicator extends JLabel {
     public RatingIndicator(String metric, String display) {
         super(display, SwingConstants.TRAILING);
-        setFont(Theme.ACTION);
+        setFont(Theme.ACTION.deriveFont(16f));
         setForeground(Theme.NAVY);
         setIconTextGap(Theme.MD);
         Icon scale = scale(display);
@@ -31,8 +31,8 @@ public final class RatingIndicator extends JLabel {
 
     /** The number of filled segments represents magnitude, including fractional averages. */
     private static final class Scale implements Icon {
-        private static final int SEGMENT = 17;
-        private static final int GAP = 3;
+        private static final int SEGMENT = 20;
+        private static final int GAP = 4;
         private final double value;
 
         Scale(double value) {
@@ -46,7 +46,7 @@ public final class RatingIndicator extends JLabel {
 
         @Override
         public int getIconHeight() {
-            return 7;
+            return 10;
         }
 
         @Override

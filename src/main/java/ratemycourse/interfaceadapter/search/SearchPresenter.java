@@ -44,15 +44,13 @@ public final class SearchPresenter implements SearchOutputBoundary {
         String title = metadata(course.getName());
         String level = course.getYear() == 0 ? MISSING_METADATA : Integer.toString(course.getYear());
         String credits = course.getCredits().map(BigDecimal::toPlainString).orElse(MISSING_METADATA);
-        String details = "Faculty: " + metadata(course.getFaculty())
+        String metadata = "Faculty: " + metadata(course.getFaculty())
                 + "\nSubject: " + metadata(course.getDepartment()) + " | Code level: " + level
                 + "\nCredits: " + credits
                 + "\n\nDescription not provided by the public catalog. See official listings."
-                + "\n\nOfficial listings:\n" + (course.getCalendarLinks().isEmpty() ? MISSING_METADATA
-                : String.join("\n", course.getCalendarLinks()))
                 + "\n\nReviews are not available in this preview.\n"
                 + "Use Compare courses to compare two course codes.";
-        return new SearchViewModel.Row(course.getCode(), title, details);
+        return new SearchViewModel.Row(course.getCode(), title, metadata, course.getCalendarLinks());
     }
 
     private static String metadata(String value) {

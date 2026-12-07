@@ -6,6 +6,7 @@ import java.awt.Dimension;
 import java.awt.GridBagLayout;
 import java.awt.event.HierarchyEvent;
 import java.beans.PropertyChangeListener;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import javax.swing.DefaultListModel;
@@ -25,6 +26,7 @@ import ratemycourse.interfaceadapter.search.SearchViewModel.Row;
 import ratemycourse.interfaceadapter.search.SearchViewModel.State;
 import ratemycourse.view.theme.CourseListRenderer;
 import ratemycourse.view.theme.DashboardUi;
+import ratemycourse.view.theme.OfficialListings;
 import ratemycourse.view.theme.Theme;
 
 /** Swing adapter: invokes the controller in a worker and renders presenter-owned display state. */
@@ -50,6 +52,7 @@ public final class CourseBrowser extends JPanel {
     private final JLabel selectedCode = DashboardUi.text("", Theme.SECTION, Theme.BLUE);
     private final JTextArea selectedTitle = DashboardUi.readingArea("Selected course title");
     private final JTextArea details = DashboardUi.readingArea("Selected course metadata");
+    private final OfficialListings listings = new OfficialListings();
     private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(this::renderLatestState);
     private State renderedState;
     private boolean busy;
@@ -148,6 +151,7 @@ public final class CourseBrowser extends JPanel {
         selectedTitle.setFont(Theme.TITLE.deriveFont(24f));
         identity.add(selectedCode, BorderLayout.NORTH);
         identity.add(selectedTitle, BorderLayout.CENTER);
+        identity.add(listings, BorderLayout.SOUTH);
         selection.add(identity, BorderLayout.NORTH);
         selection.add(DashboardUi.scroll(details), BorderLayout.CENTER);
         inspector.add(DashboardUi.state("Select a course", "Choose a result to see its official information."), "empty");
@@ -162,7 +166,8 @@ public final class CourseBrowser extends JPanel {
         selectedCode.setText(course == null ? "" : course.code);
         selectedTitle.setText(course == null ? "" : course.title);
         selectedTitle.setCaretPosition(0);
-        details.setText(course == null ? "" : course.details);
+        listings.setListings(course == null ? "" : course.code, course == null ? List.of() : course.calendarLinks);
+        details.setText(course == null ? "" : course.metadata);
         details.setCaretPosition(0);
         inspectorLayout.show(inspector, course == null ? "empty" : "selection");
         save.setEnabled(!busy && course != null);

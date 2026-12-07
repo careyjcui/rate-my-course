@@ -4,7 +4,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GridLayout;
-import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -13,10 +12,10 @@ import javax.swing.text.BadLocationException;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
-import ratemycourse.interfaceadapter.compare.CompareCoursesViewModel;
 import ratemycourse.interfaceadapter.compare.CompareCoursesViewModel.Column;
 import ratemycourse.interfaceadapter.compare.CompareCoursesViewModel.ReviewDisplay;
 import ratemycourse.view.theme.DashboardUi;
+import ratemycourse.view.theme.OfficialListings;
 import ratemycourse.view.theme.RatingIndicator;
 import ratemycourse.view.theme.Theme;
 
@@ -42,13 +41,14 @@ final class ComparisonCard {
         line(document, course.code, Theme.SECTION, Theme.BLUE, Theme.XS);
         line(document, course.title, Theme.TITLE.deriveFont(24f), Theme.NAVY, Theme.MD);
         line(document, "Faculty: " + course.faculty, Theme.BODY, Theme.INK, Theme.XS);
-        line(document, "Credits: " + course.credits, Theme.BODY, Theme.INK, Theme.MD);
-        line(document, "Official listings", Theme.LABEL, Theme.MUTED, Theme.XS);
-        List<String> links = course.calendarLinks;
-        line(document, links.isEmpty() ? CompareCoursesViewModel.MISSING_METADATA : String.join("\n", links),
-                Theme.SMALL, Theme.INK, 0);
+        line(document, "Credits: " + course.credits, Theme.BODY, Theme.INK, 0);
         metadata.setCaretPosition(0);
-        card.add(DashboardUi.scroll(metadata), BorderLayout.CENTER);
+        OfficialListings listings = new OfficialListings();
+        listings.setListings(course.code, course.calendarLinks);
+        JPanel information = DashboardUi.panel(new BorderLayout(0, Theme.XS));
+        information.add(DashboardUi.scroll(metadata), BorderLayout.CENTER);
+        information.add(listings, BorderLayout.SOUTH);
+        card.add(information, BorderLayout.CENTER);
         card.add(reviews(course.reviews), BorderLayout.SOUTH);
         return card;
     }
