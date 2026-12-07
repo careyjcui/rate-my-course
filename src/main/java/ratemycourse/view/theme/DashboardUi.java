@@ -87,14 +87,18 @@ public final class DashboardUi {
     }
 
     public static JPanel heading(String title, String... sources) {
-        JPanel header = surface(new BorderLayout(Theme.LG, 0), Theme.NAVY, Theme.NAVY, Theme.LG);
-        header.add(text(title, Theme.TITLE, Theme.PAPER), BorderLayout.WEST);
         JPanel context = panel(new GridLayout(0, 1));
         for (String source : sources) {
             JLabel label = text(source, Theme.SMALL, Theme.PAPER);
             label.setHorizontalAlignment(SwingConstants.TRAILING);
             context.add(label);
         }
+        return headingWithContext(title, context);
+    }
+
+    public static JPanel headingWithContext(String title, JComponent context) {
+        JPanel header = surface(new BorderLayout(Theme.LG, 0), Theme.NAVY, Theme.NAVY, Theme.LG);
+        header.add(text(title, Theme.TITLE, Theme.PAPER), BorderLayout.WEST);
         header.add(context, BorderLayout.CENTER);
         return header;
     }

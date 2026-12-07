@@ -28,8 +28,8 @@ public final class SavedCoursesPresenter implements SavedCoursesOutputBoundary {
         }
         List<Row> rows = new ArrayList<>(model.getState().courses);
         if (rows.stream().noneMatch(row -> row.code.equals(output.courseCode))) {
-            rows.add(new Row(output.courseCode, output.courseCode,
-                    output.courseCode + "\nMetadata has not been loaded. Select Refresh to retry."));
+            rows.add(new Row(output.courseCode, "Awaiting course information",
+                    "Metadata has not been loaded. Select Refresh to retry.", List.of()));
         }
         String notice = output.added ? "Saved " + output.courseCode + "." : output.courseCode + " is already saved.";
         model.show(new State(rows, notice, "", notice, output.profileId));
@@ -96,28 +96,25 @@ public final class SavedCoursesPresenter implements SavedCoursesOutputBoundary {
     }
 
     private static Row row(SavedCourseItemData item) {
-        String metadata;
+        String title;
         switch (item.metadataStatus) {
             case AVAILABLE:
-                metadata = item.title.orElseThrow();
+                title = item.title.orElseThrow();
                 break;
             case NOT_FOUND:
-                metadata = "No longer listed in the catalog";
+                title = "No longer listed in the catalog";
                 break;
             case UNAVAILABLE:
-                metadata = "Course information unavailable";
+                title = "Course information unavailable";
                 break;
             default:
                 throw new IllegalStateException("Unknown metadata status");
         }
-        String label = item.courseCode + " — " + metadata;
-        String details = label + "\n\nFaculty: " + (item.faculty.isBlank() ? "Not provided" : item.faculty)
-                + "\nCredits: " + item.credits.map(BigDecimal::toPlainString).orElse("Not provided")
-                + "\n\nOfficial listings:\n" + (item.calendarLinks.isEmpty() ? "Not provided"
-                : String.join("\n", item.calendarLinks));
+        String metadata = "Faculty: " + (item.faculty.isBlank() ? "Not provided" : item.faculty)
+                + "\nCredits: " + item.credits.map(BigDecimal::toPlainString).orElse("Not provided");
         if (item.metadataStatus != SavedCourseItemData.MetadataStatus.AVAILABLE) {
-            details += "\n\nYour saved reference is retained. You can remove it or refresh its information later.";
+            metadata += "\n\nYour saved reference is retained. You can remove it or refresh its information later.";
         }
-        return new Row(item.courseCode, label, details);
+        return new Row(item.courseCode, title, metadata, item.calendarLinks);
     }
 }

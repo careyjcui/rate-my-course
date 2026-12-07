@@ -14,7 +14,7 @@ public final class Main {
                     ? "Rate My Course - " + AppBuilder.SYNTHETIC_REVIEWS : "Rate My Course");
             window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             window.setContentPane(AppBuilder.configured().build());
-            window.setSize(1100, 600);
+            window.setSize(1100, 740);
             window.setLocationRelativeTo(null);
             window.setVisible(true);
         });

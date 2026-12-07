@@ -116,7 +116,7 @@ public final class CourseBrowser extends JPanel {
         header.add(status, BorderLayout.CENTER);
         card.add(header, BorderLayout.NORTH);
         results.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        results.setCellRenderer(new CourseListRenderer());
+        results.setCellRenderer(new CourseListRenderer<>(row -> row.code, row -> row.title));
         results.setBackground(Theme.PAPER);
         results.getAccessibleContext().setAccessibleName("Matching courses");
         results.addListSelectionListener(event -> {

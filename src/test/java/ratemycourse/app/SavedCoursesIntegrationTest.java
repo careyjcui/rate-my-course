@@ -69,8 +69,9 @@ class SavedCoursesIntegrationTest {
             edt(() -> {
                 assertEquals(2, list(saved).getModel().getSize());
                 list(saved).setSelectedIndex(1);
-                assertTrue(child(saved, JTextArea.class).getText().contains("Faculty:"));
-                assertTrue(child(saved, JTextArea.class).getText().contains("Official listings:"));
+                assertTrue(savedInformation(saved).getText().contains("Faculty:"));
+                assertEquals("https://artsci.calendar.utoronto.ca/search-courses",
+                        button(saved, "View official listing").getToolTipText());
                 return null;
             });
             navigate(shell, "Submit review");
@@ -205,6 +206,8 @@ class SavedCoursesIntegrationTest {
 
             blockLookup.set(true);
             edt(() -> {
+                list(saved).setSelectedIndex(0);
+                assertTrue(savedInformation(saved).getText().contains("Faculty:"));
                 button(saved, "Refresh").doClick(0);
                 return null;
             });
@@ -212,8 +215,13 @@ class SavedCoursesIntegrationTest {
             selectProfile(shell, "Bob");
             edt(() -> {
                 assertEquals(0, list(saved).getModel().getSize(), "Alice's rows must clear while her load is blocked.");
+                assertEquals("", savedInformation(saved).getText());
+                assertTrue(children(saved, AbstractButton.class).stream()
+                        .noneMatch(item -> "View official listing".equals(item.getText())));
+                assertTrue(children(child(shell, SubmitReviewView.class), JLabel.class).stream()
+                        .anyMatch(label -> "Reviewer: Bob".equals(label.getText())));
                 assertTrue(children(saved, JLabel.class).stream()
-                        .anyMatch(label -> "Demo profile: Bob".equals(label.getText())));
+                        .anyMatch(label -> "Active profile: Bob".equals(label.getText())));
                 return null;
             });
 
@@ -251,7 +259,7 @@ class SavedCoursesIntegrationTest {
             awaitReady(saved, "1 saved course.");
             edt(() -> {
                 list(saved).setSelectedIndex(0);
-                String details = child(saved, JTextArea.class).getText();
+                String details = savedInformation(saved).getText();
                 assertTrue(details.contains("Your saved reference is retained"));
                 return null;
             });
@@ -466,6 +474,12 @@ class SavedCoursesIntegrationTest {
     private static void awaitReady(SavedCoursesView view, String message) throws Exception {
         awaitUi(() -> button(view, "Refresh").isEnabled() && children(view, JLabel.class).stream()
                 .anyMatch(label -> label.getText().contains(message)));
+    }
+
+    private static JTextArea savedInformation(Container parent) {
+        return children(parent, JTextArea.class).stream()
+                .filter(area -> "Saved course information".equals(area.getAccessibleContext().getAccessibleName()))
+                .findFirst().orElseThrow();
     }
 
     private static JList<?> list(Container parent) {

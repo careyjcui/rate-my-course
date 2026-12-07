@@ -1,24 +1,35 @@
 # Rate My Course
 
 Open the shared Swing application to find UofT courses, submit reviews, compare course ratings, and manage saved courses.
-With JDK 11 and Maven 3.9, run the following from the repository root.
 
-```sh
-mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main"
-```
+## Launch the full-catalogue demonstration
 
-Add `"-Dcatalogue.mode=demo"` to use the eight-course offline catalog. The Swing application saves submitted reviews to `reviews.json` in its working directory. Set `"-Dreviews.path=path/to/reviews.json"` to use another file.
-
-### Full-catalogue presentation
-
-From the repository root with Python 3.9+ and JDK 11, run the first command once. Run the second whenever you want to reopen the demo.
+Use Python 3.9+ and JDK 11. From a fresh checkout, generate the synthetic reviews once and launch the application.
 
 ```sh
 python scripts/demo.py generate
 python scripts/demo.py launch
 ```
 
-The demo includes 15,585 native author-aware synthetic reviews. Review and saved-course files live in `.demo-data/2026-27/` and survive Maven clean. The repository includes the Maven Wrapper. The default launch uses the live catalogue. After the first online launch, `python scripts/demo.py launch --offline` selects the pinned 6,497-course catalogue. [Demo data, course list and verification](docs/DEMO_REVIEWS.md)
+The live application opens with 15,585 fictional reviews across 6,497 courses. All four screens show **Synthetic demonstration reviews**. The Maven Wrapper supplies Maven 3.9.9. Allow internet access for the first build.
+
+To resume a session, run the launch command again. Reviews and saved courses persist in `.demo-data/2026-27/` across restarts and Maven clean builds. After the first online launch, the following command opens the same session with the pinned offline catalogue.
+
+```sh
+python scripts/demo.py launch --offline
+```
+
+[Desktop walkthrough and screenshots](docs/GUI_DESIGN.md#desktop-walkthrough-and-screenshots) · [Dataset details](docs/DEMO_REVIEWS.md)
+
+### Launch with local reviews
+
+With JDK 11 and Maven 3.9, run the following from the repository root.
+
+```sh
+mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main"
+```
+
+Add `"-Dcatalogue.mode=demo"` to use the eight-course offline catalog. This launch stores submitted reviews in `reviews.json` in its working directory. Set `"-Dreviews.path=path/to/reviews.json"` to select another file.
 
 ### Saved courses (UC4)
 
@@ -41,11 +52,13 @@ Existing review files using schema version 1 remain readable; their reviews stay
 to UC3 statistics. The first accepted submission migrates the file to version 2 without assigning those reviews to a
 profile. One profile can submit one review per normalized course and term.
 
-![Saved courses with current course information](docs/images/uc4-saved-courses.png)
+For a live comparison, enter **CSC207H1** and **PSY100H1**.
+
+![Saved courses with current course information](docs/images/gui-phase-2/uc4-saved-1024x768.png)
 
 See the [UC4 walkthrough, capture method, and completed manual verification](docs/UC4_VERIFICATION.md).
 
-To try persistence with a separate file, run this command twice from the same directory.
+To try persistence with the bundled offline catalogue and a separate file, run this command twice from the same directory.
 
 ```sh
 mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main" "-Dcatalogue.mode=demo" "-Dreviews.path=target/manual-check/reviews.json"

@@ -95,7 +95,7 @@ public final class AppBuilder {
     public ViewManager build() {
         ViewManagerModel navigation = new ViewManagerModel();
         ActiveProfile activeProfile = new ActiveProfile(demoProfile);
-        ViewManager views = new ViewManager(navigation, activeProfile);
+        ViewManager views = new ViewManager(navigation, activeProfile, SYNTHETIC_REVIEWS.equals(reviewLabel) ? reviewLabel : "");
         SavedCoursesViewModel savedModel = new SavedCoursesViewModel();
         savedModel.setActiveProfile(activeProfile.getId());
         SavedCoursesPresenter savedPresenter = new SavedCoursesPresenter(savedModel);
@@ -118,7 +118,8 @@ public final class AppBuilder {
         SubmitReviewPresenter reviewPresenter = new SubmitReviewPresenter(reviewModel);
         SubmitReviewController reviewController = new SubmitReviewController(
                 new SubmitReviewInteractor(lookupCatalog, reviewSubmissions, reviewPresenter), activeProfile);
-        views.addView(Screen.SUBMIT_REVIEW, new SubmitReviewView(reviewController, reviewModel));
+        SubmitReviewView submission = new SubmitReviewView(reviewController, reviewModel);
+        views.addView(Screen.SUBMIT_REVIEW, submission);
         views.addView(Screen.SAVED_COURSES, savedView);
         reviewModel.addListener(event -> {
             if (((SubmitReviewViewModel.State) event.getNewValue()).success) {
@@ -135,6 +136,7 @@ public final class AppBuilder {
         });
         activeProfile.addListener(event -> {
             savedModel.setActiveProfile(activeProfile.getId());
+            submission.profileChanged();
             SwingUtilities.invokeLater(savedView::refresh);
         });
         return views;

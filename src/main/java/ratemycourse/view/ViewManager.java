@@ -3,47 +3,80 @@ package ratemycourse.view;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.FlowLayout;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.KeyEvent;
 import java.util.EnumMap;
+import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.ButtonGroup;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
-import ratemycourse.interfaceadapter.ViewManagerModel;
+import javax.swing.plaf.basic.BasicToggleButtonUI;
 import ratemycourse.interfaceadapter.ViewManagerModel.Screen;
+import ratemycourse.interfaceadapter.ViewManagerModel;
+import ratemycourse.profile.ActiveProfile;
+import ratemycourse.view.theme.DashboardUi;
+import ratemycourse.view.theme.Theme;
 
 /** Owns the navigation bar and one persistent card per registered use-case view. */
 public final class ViewManager extends JPanel {
     private final CardLayout layout = new CardLayout();
     private final JPanel cards = new JPanel(layout);
-    private final JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEADING));
+    private final JPanel navigation = DashboardUi.panel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     private final ButtonGroup group = new ButtonGroup();
     private final EnumMap<Screen, JToggleButton> buttons = new EnumMap<>(Screen.class);
     private final ViewManagerModel model;
-    private final ratemycourse.profile.ActiveProfile activeProfile;
-    private final JComboBox<String> profileSelector = new JComboBox<>();
-    private boolean refreshingProfiles;
+    private final ActiveProfile activeProfile;
+    private final JComboBox<String> profileSelector = DashboardUi.dropdown();
+    private final JLabel identity = DashboardUi.text("", Theme.ACTION, Theme.NAVY);
 
     public ViewManager(ViewManagerModel model) {
-        this(model, new ratemycourse.profile.ActiveProfile("demo-profile"));
+        this(model, new ActiveProfile("demo-profile"));
     }
 
-    public ViewManager(ViewManagerModel model, ratemycourse.profile.ActiveProfile activeProfile) {
+    public ViewManager(ViewManagerModel model, ActiveProfile activeProfile) {
+        this(model, activeProfile, "");
+    }
+
+    public ViewManager(ViewManagerModel model, ActiveProfile activeProfile, String reviewIndicator) {
         super(new BorderLayout());
         this.model = model;
         this.activeProfile = activeProfile;
-        JPanel shell = new JPanel(new BorderLayout());
-        shell.add(navigation, BorderLayout.CENTER);
-        JPanel profile = new JPanel(new FlowLayout(FlowLayout.TRAILING));
-        profile.add(new JLabel("Active profile:"));
+        JPanel shell = new JPanel(new BorderLayout(0, Theme.XS));
+        shell.setBackground(Theme.PAPER);
+        shell.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.LINE),
+                BorderFactory.createEmptyBorder(Theme.SM, Theme.XL, 0, Theme.XL)));
+        JPanel bar = DashboardUi.panel(new BorderLayout(Theme.LG, 0));
+        JPanel brand = DashboardUi.panel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        brand.add(DashboardUi.text("Rate My Course", Theme.SECTION, Theme.NAVY));
+        if (!reviewIndicator.isEmpty()) {
+            JLabel source = DashboardUi.text(reviewIndicator, Theme.LABEL, Theme.WARNING);
+            source.setBorder(BorderFactory.createEmptyBorder(0, Theme.LG, 0, 0));
+            brand.add(source);
+        }
+        bar.add(brand, BorderLayout.WEST);
+        identity.setHorizontalAlignment(JLabel.TRAILING);
+        bar.add(identity, BorderLayout.CENTER);
+        JPanel profile = DashboardUi.panel(new FlowLayout(FlowLayout.TRAILING, Theme.SM, 0));
+        JLabel profileLabel = DashboardUi.text("Profile", Theme.LABEL, Theme.MUTED);
+        profileLabel.setLabelFor(profileSelector);
+        profile.add(profileLabel);
         profileSelector.setEditable(true);
+        profileSelector.setPrototypeDisplayValue("Alex Morgan");
+        profileSelector.setToolTipText("Choose an existing profile or enter a new name");
+        profileSelector.getEditor().getEditorComponent().setFont(Theme.BODY);
         refreshProfiles();
         profile.add(profileSelector);
-        JButton useProfile = new JButton("Use profile");
+        JButton useProfile = DashboardUi.secondary("Use profile");
         useProfile.addActionListener(event -> useSelectedProfile());
         profile.add(useProfile);
-        shell.add(profile, BorderLayout.EAST);
+        bar.add(profile, BorderLayout.EAST);
+        shell.add(bar, BorderLayout.NORTH);
+        shell.add(navigation, BorderLayout.SOUTH);
         add(shell, BorderLayout.NORTH);
         add(cards, BorderLayout.CENTER);
         activeProfile.addListener(event -> refreshProfiles());
@@ -59,11 +92,11 @@ public final class ViewManager extends JPanel {
 
     private void refreshProfiles() {
         String current = activeProfile.getId();
-        refreshingProfiles = true;
+        identity.setText("Active profile: " + current);
+        identity.setToolTipText(identity.getText());
         profileSelector.removeAllItems();
         activeProfile.getProfiles().stream().sorted().forEach(profileSelector::addItem);
         profileSelector.setSelectedItem(current);
-        refreshingProfiles = false;
     }
 
     public void addView(Screen screen, JPanel view) {
@@ -71,6 +104,25 @@ public final class ViewManager extends JPanel {
             throw new IllegalArgumentException("Screen already registered: " + screen);
         }
         JToggleButton button = new JToggleButton(screen.title);
+        button.setUI(new BasicToggleButtonUI());
+        button.setFont(Theme.ACTION);
+        button.setMnemonic(KeyEvent.VK_1 + screen.ordinal());
+        button.setToolTipText(screen.title + " (Alt+" + (screen.ordinal() + 1) + ")");
+        button.setContentAreaFilled(false);
+        button.setOpaque(true);
+        button.addItemListener(event -> styleTab(button));
+        button.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent event) {
+                styleTab(button);
+            }
+
+            @Override
+            public void focusLost(FocusEvent event) {
+                styleTab(button);
+            }
+        });
+        styleTab(button);
         button.addActionListener(event -> model.navigateTo(screen));
         buttons.put(screen, button);
         group.add(button);
@@ -79,6 +131,17 @@ public final class ViewManager extends JPanel {
         if (screen == model.getActive()) {
             showActive();
         }
+    }
+
+    private static void styleTab(JToggleButton tab) {
+        boolean active = tab.isSelected();
+        tab.setBackground(active ? Theme.TINT : Theme.PAPER);
+        tab.setForeground(active ? Theme.BLUE : Theme.MUTED);
+        tab.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 3, 0, active ? Theme.BLUE : Theme.PAPER),
+                BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(
+                        tab.hasFocus() ? Theme.BLUE : tab.getBackground()),
+                        BorderFactory.createEmptyBorder(Theme.SM - 1, Theme.LG - 1, Theme.SM - 1, Theme.LG - 1))));
     }
 
     private void showActive() {

@@ -40,6 +40,33 @@ import ratemycourse.view.SubmitReviewView;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AppBuilderTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void configuredShellAndComparisonReflectTheSyntheticFlag(boolean synthetic) throws Exception {
+        String previousFlag = System.setProperty("reviews.synthetic", Boolean.toString(synthetic));
+        String previousMode = System.setProperty("catalogue.mode", "demo");
+        try {
+            ViewManager shell = open(AppBuilder.configured());
+            try {
+                onEdt(() -> {
+                    String demo = "Synthetic demonstration reviews";
+                    String source = synthetic ? demo : "Locally saved reviews";
+                    assertEquals(synthetic, children(shell, JLabel.class).stream()
+                            .anyMatch(label -> demo.equals(label.getText())));
+                    CompareCoursesView compare = children(shell, CompareCoursesView.class).get(0);
+                    assertTrue(children(compare, JLabel.class).stream()
+                            .anyMatch(label -> ("Review source: " + source).equals(label.getText())));
+                    return null;
+                });
+            } finally {
+                close(shell);
+            }
+        } finally {
+            restoreProperty("reviews.synthetic", previousFlag);
+            restoreProperty("catalogue.mode", previousMode);
+        }
+    }
+
     @Test
     void ratingsAlignAcrossWindowSizesWhenOnlyOneCourseHasReviewsAvailable() throws Exception {
         TsvCourseCatalogue catalog = TsvCourseCatalogue.bundledDemo();

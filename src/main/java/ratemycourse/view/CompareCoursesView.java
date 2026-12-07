@@ -134,7 +134,7 @@ public final class CompareCoursesView extends JPanel {
         status.setForeground(Theme.MUTED);
         if (state.courses.isEmpty()) {
             if (state.errorMessage.isEmpty()) {
-                showMessage("Choose a pair of courses", "Enter two full course codes, such as CSC207H1 and MAT137Y1.");
+                showMessage("Choose a pair of courses", "Enter two full course codes. For the live catalogue, try CSC207H1 and PSY100H1.");
             }
             else {
                 status.setForeground(Theme.ERROR);
