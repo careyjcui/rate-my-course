@@ -4,9 +4,9 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.FlowLayout;
 import java.util.EnumMap;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.ButtonGroup;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
@@ -39,22 +39,22 @@ public final class ViewManager extends JPanel {
         profile.add(new JLabel("Active profile:"));
         profileSelector.setEditable(true);
         refreshProfiles();
-        profileSelector.addActionListener(event -> {
-            Object selected = profileSelector.getSelectedItem();
-            if (!refreshingProfiles && selected != null && !selected.toString().isBlank()) {
-                try {
-                    activeProfile.selectOrCreate(selected.toString());
-                } catch (IllegalArgumentException exception) {
-                    JOptionPane.showMessageDialog(this, "Enter a nonblank profile name.", "Profile", JOptionPane.WARNING_MESSAGE);
-                }
-            }
-        });
         profile.add(profileSelector);
+        JButton useProfile = new JButton("Use profile");
+        useProfile.addActionListener(event -> useSelectedProfile());
+        profile.add(useProfile);
         shell.add(profile, BorderLayout.EAST);
         add(shell, BorderLayout.NORTH);
         add(cards, BorderLayout.CENTER);
         activeProfile.addListener(event -> refreshProfiles());
         model.addListener(event -> showActive());
+    }
+
+    private void useSelectedProfile() {
+        Object selected = profileSelector.getEditor().getItem();
+        if (selected != null && !selected.toString().isBlank()) {
+            activeProfile.selectOrCreate(selected.toString());
+        }
     }
 
     private void refreshProfiles() {

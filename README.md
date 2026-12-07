@@ -23,7 +23,7 @@ that list is a previous snapshot until Refresh succeeds. Runtime data is ignored
 Use `"-Dsavedcourses.path=path/to/saved.json"` to select another file; its parent directory must already exist.
 UC4 uses the provisional demo profile `demo-profile`, configurable with `"-Dprofile.id=Alice"`. IDs are case-sensitive,
 with surrounding whitespace removed. Reusing a file with another ID loads that profile's separate list.
-The shared application toolbar now lets you choose or create a local demo profile. It starts at `demo-profile` unless
+The shared application toolbar lets you choose a profile or type a new name and click **Use profile**. It starts at `demo-profile` unless
 `-Dprofile.id=Alice` selects another initial profile. Reviews are attributed to the active profile, and saved courses are
 isolated by profile. UC3 aggregates all submitted reviews across profiles. This is a local demo selector, not sign-in.
 Existing review files using schema version 1 remain readable; their reviews stay unattributed and continue contributing

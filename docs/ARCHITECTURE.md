@@ -44,7 +44,7 @@ locking guarantees, or error behavior. Default runtime files and temporary sibli
 
 `ActiveProfile` is the single local demo identity assembled by `AppBuilder` and displayed in the shared toolbar. It starts at
 `-Dprofile.id` when configured, otherwise `demo-profile`. The editable selector can choose an existing name or create one by
-typing it. Names are stripped and remain case-sensitive. This is a local demo choice, not authentication. UC2 snapshots the
+typing a name and clicking **Use profile**. Names are stripped and remain case-sensitive. This is a local demo choice, not authentication. UC2 snapshots the
 author before background submission. UC4 scopes every operation to the same active profile, clears the old list on a switch,
 ignores stale results and reloads. UC3 continues aggregating reviews across all profiles, including unattributed legacy rows.
 
@@ -101,7 +101,7 @@ sequenceDiagram
 
 `AppBuilder.configured()` constructs one `JsonReviewRepository` for the selected catalog, including offline demo mode. It injects that object into `SubmitReviewInteractor` as `ReviewSubmissionRepository` and into `CompareCoursesInteractor` as `ReviewRepository`. UC2 validates the form, checks the catalog, and confirms submission only after the repository saves it. UC3 reads the three ratings through its existing `Review` entity and computes counts and means. Its presenter formats them for display. The interactors, entities, and Swing panels have no file or JSON dependencies.
 
-`ActiveProfile` is the single observable local demo identity assembled by `AppBuilder` and shown in the shared `ViewManager` toolbar. Its initial value is `-Dprofile.id` when configured, otherwise `demo-profile`. The editable selector can select an existing name or create one by typing it. It is a local demo choice only; it does not authenticate a person. UC2 and UC4 snapshot the profile ID on the event-dispatch thread before starting background work. UC4 ignores results belonging to a profile that is no longer active, clears the previous list, and reloads after switching. UC3 continues reading every review regardless of author.
+`ActiveProfile` is the single observable local demo identity assembled by `AppBuilder` and shown in the shared `ViewManager` toolbar. Its initial value is `-Dprofile.id` when configured, otherwise `demo-profile`. The editable selector can select an existing name or create one by typing a name and clicking **Use profile**. It is a local demo choice only; it does not authenticate a person. UC2 and UC4 snapshot the profile ID on the event-dispatch thread before starting background work. UC4 ignores results belonging to a profile that is no longer active, clears the previous list, and reloads after switching. UC3 continues reading every review regardless of author.
 
 ### File format and failure behavior
 

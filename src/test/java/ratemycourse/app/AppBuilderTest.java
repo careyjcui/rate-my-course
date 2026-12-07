@@ -380,6 +380,7 @@ class AppBuilderTest {
         onEdt(() -> {
             JComboBox<?> selector = children(shell, JComboBox.class).get(0);
             selector.setSelectedItem(profile);
+            button(shell, "Use profile").doClick(0);
             return null;
         });
     }

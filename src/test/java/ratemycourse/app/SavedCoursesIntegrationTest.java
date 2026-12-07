@@ -400,6 +400,7 @@ class SavedCoursesIntegrationTest {
     private static void selectProfile(ViewManager shell, String profile) throws Exception {
         edt(() -> {
             ((javax.swing.JComboBox<?>) child(shell, javax.swing.JComboBox.class)).setSelectedItem(profile);
+            button(shell, "Use profile").doClick(0);
             return null;
         });
     }
