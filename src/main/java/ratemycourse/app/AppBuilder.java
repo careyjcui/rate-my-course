@@ -41,7 +41,7 @@ import ratemycourse.profile.ActiveProfile;
 /** Connects each view to its engine and supplies the application's shared data sources. */
 public final class AppBuilder {
     static final String DEMO_REVIEWS = "DEMO (fictional in-memory reviews)";
-    private static final String LOCAL_REVIEWS = "Locally saved reviews";
+    static final String SYNTHETIC_REVIEWS = "Synthetic demonstration reviews";
     private final CourseSearchCatalog searchCatalog;
     private final CourseCatalog lookupCatalog;
     private final ReviewRepository reviews;
@@ -71,19 +71,23 @@ public final class AppBuilder {
     }
 
     public static AppBuilder configured() {
-        JsonReviewRepository reviewRepository = new JsonReviewRepository(Path.of(System.getProperty("reviews.path", "reviews.json")));
+        boolean synthetic = Boolean.getBoolean("reviews.synthetic");
+        String reviewLabel = synthetic ? SYNTHETIC_REVIEWS : "Locally saved reviews";
+        String defaultPath = synthetic ? ".demo-data/2026-27/reviews.json" : "reviews.json";
+        JsonReviewRepository reviewRepository = new JsonReviewRepository(Path.of(System.getProperty("reviews.path", defaultPath)));
+        String defaultSaved = synthetic ? ".demo-data/2026-27/saved-courses.json" : "saved-courses.json";
         JsonSavedCourseRepository savedRepository = new JsonSavedCourseRepository(
-                Path.of(System.getProperty("savedcourses.path", "saved-courses.json")));
+                Path.of(System.getProperty("savedcourses.path", defaultSaved)));
         String profile = System.getProperty("profile.id", "demo-profile");
         String path = System.getProperty("catalogue.path");
         if (path != null || "demo".equals(System.getProperty("catalogue.mode"))) {
             TsvCourseCatalogue catalog = path == null ? TsvCourseCatalogue.bundledDemo() : TsvCourseCatalogue.fromFile(path);
             String label = path == null ? "Explicit offline demo — eight illustrative records" : "Explicit local TSV catalog";
-            return new AppBuilder(catalog, catalog, label, reviewRepository, LOCAL_REVIEWS, reviewRepository, savedRepository, profile);
+            return new AppBuilder(catalog, catalog, label, reviewRepository, reviewLabel, reviewRepository, savedRepository, profile);
         }
         String base = System.getProperty("catalogue.api");
         HttpCourseCatalog catalog = base == null ? new HttpCourseCatalog() : new HttpCourseCatalog(URI.create(base));
-        return new AppBuilder(catalog, catalog, "UofT course API", reviewRepository, LOCAL_REVIEWS,
+        return new AppBuilder(catalog, catalog, "UofT course API", reviewRepository, reviewLabel,
                 reviewRepository, savedRepository, profile);
     }
 
@@ -91,7 +95,7 @@ public final class AppBuilder {
     public ViewManager build() {
         ViewManagerModel navigation = new ViewManagerModel();
         ActiveProfile activeProfile = new ActiveProfile(demoProfile);
-        ViewManager views = new ViewManager(navigation, activeProfile);
+        ViewManager views = new ViewManager(navigation, activeProfile, SYNTHETIC_REVIEWS.equals(reviewLabel) ? reviewLabel : "");
         SavedCoursesViewModel savedModel = new SavedCoursesViewModel();
         savedModel.setActiveProfile(activeProfile.getId());
         SavedCoursesPresenter savedPresenter = new SavedCoursesPresenter(savedModel);
@@ -114,7 +118,8 @@ public final class AppBuilder {
         SubmitReviewPresenter reviewPresenter = new SubmitReviewPresenter(reviewModel);
         SubmitReviewController reviewController = new SubmitReviewController(
                 new SubmitReviewInteractor(lookupCatalog, reviewSubmissions, reviewPresenter), activeProfile);
-        views.addView(Screen.SUBMIT_REVIEW, new SubmitReviewView(reviewController, reviewModel));
+        SubmitReviewView submission = new SubmitReviewView(reviewController, reviewModel);
+        views.addView(Screen.SUBMIT_REVIEW, submission);
         views.addView(Screen.SAVED_COURSES, savedView);
         reviewModel.addListener(event -> {
             if (((SubmitReviewViewModel.State) event.getNewValue()).success) {
@@ -131,6 +136,7 @@ public final class AppBuilder {
         });
         activeProfile.addListener(event -> {
             savedModel.setActiveProfile(activeProfile.getId());
+            submission.profileChanged();
             SwingUtilities.invokeLater(savedView::refresh);
         });
         return views;

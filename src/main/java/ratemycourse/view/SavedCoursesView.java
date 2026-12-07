@@ -1,42 +1,54 @@
 package ratemycourse.view;
 
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
+import java.awt.CardLayout;
+import java.awt.Dimension;
+import java.awt.GridBagLayout;
 import java.beans.PropertyChangeListener;
-import java.util.concurrent.ExecutionException;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import javax.swing.BorderFactory;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import ratemycourse.interfaceadapter.savedcourses.SavedCoursesController;
-import ratemycourse.interfaceadapter.savedcourses.SavedCoursesViewModel;
+import ratemycourse.interfaceadapter.savedcourses.SavedCoursesViewModel.Row;
 import ratemycourse.interfaceadapter.savedcourses.SavedCoursesViewModel.State;
+import ratemycourse.interfaceadapter.savedcourses.SavedCoursesViewModel;
+import ratemycourse.view.theme.CourseListRenderer;
+import ratemycourse.view.theme.DashboardUi;
+import ratemycourse.view.theme.OfficialListings;
+import ratemycourse.view.theme.Theme;
 
 /** Shared UC4 card. All controller operations run off the EDT; only display values reach Swing. */
 public final class SavedCoursesView extends JPanel {
     private final SavedCoursesController controller;
     private final SavedCoursesViewModel model;
     private final Deque<PendingSave> pendingSaves = new ArrayDeque<>();
-    private final JTextField courseCode = new JTextField(12);
-    private final JButton save = new JButton("Save course");
-    private final JButton refresh = new JButton("Refresh");
-    private final JButton remove = new JButton("Remove selected course");
-    private final JLabel status = new JLabel();
-    private final JLabel profileLabel = new JLabel();
-    private final DefaultListModel<String> rows = new DefaultListModel<>();
-    private final JList<String> courses = new JList<>(rows);
-    private final JTextArea details = new JTextArea();
+    private final JTextField courseCode = DashboardUi.input(12);
+    private final JButton save = DashboardUi.primary("Save course");
+    private final JButton refresh = DashboardUi.secondary("Refresh");
+    private final JButton remove = DashboardUi.destructive("Remove selected course");
+    private final JLabel status = DashboardUi.status("Saved courses status");
+    private final JLabel profileLabel = DashboardUi.text("", Theme.ACTION, Theme.PAPER);
+    private final DefaultListModel<Row> rows = new DefaultListModel<>();
+    private final JList<Row> courses = new JList<>(rows);
+    private final CardLayout listLayout = new CardLayout();
+    private final JPanel listBody = DashboardUi.panel(listLayout);
+    private final CardLayout inspectorLayout = new CardLayout();
+    private final JPanel inspector = DashboardUi.panel(inspectorLayout);
+    private final JLabel selectedCode = DashboardUi.text("", Theme.SECTION, Theme.BLUE);
+    private final JTextArea title = DashboardUi.readingArea("Saved course title");
+    private final JTextArea details = DashboardUi.readingArea("Saved course information");
+    private final OfficialListings listings = new OfficialListings();
     private final PropertyChangeListener listener = event -> {
         if (SwingUtilities.isEventDispatchThread()) {
             render();
@@ -49,51 +61,78 @@ public final class SavedCoursesView extends JPanel {
     private boolean refreshRequested;
 
     public SavedCoursesView(SavedCoursesController controller, SavedCoursesViewModel model, String profileId) {
-        super(new BorderLayout(8, 8));
+        super(new BorderLayout(0, Theme.MD));
         this.controller = controller;
         this.model = model;
-        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING));
-        profileLabel.setText("Demo profile: " + profileId);
-        actions.add(profileLabel);
-        JLabel label = new JLabel("Course code");
-        label.setLabelFor(courseCode);
-        actions.add(label);
-        actions.add(courseCode);
-        actions.add(save);
-        actions.add(refresh);
-        actions.add(remove);
-        courses.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        courses.getAccessibleContext().setAccessibleName("Saved courses in saved order");
-        details.getAccessibleContext().setAccessibleName("Saved course information");
-        status.getAccessibleContext().setAccessibleName("Saved courses status");
-        details.setEditable(false);
-        details.setLineWrap(true);
-        details.setWrapStyleWord(true);
-        details.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        courses.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) {
-                showSelection();
-            }
-        });
-        JSplitPane content = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
-                new JScrollPane(courses), new JScrollPane(details));
-        content.setResizeWeight(0.5);
-        add(actions, BorderLayout.NORTH);
-        add(content, BorderLayout.CENTER);
+        DashboardUi.page(this);
+        profileLabel.setHorizontalAlignment(JLabel.TRAILING);
+        profileLabel.setText("Active profile: " + profileId);
+        JPanel heading = DashboardUi.panel(new BorderLayout(0, Theme.MD));
+        heading.add(DashboardUi.headingWithContext("Saved courses", profileLabel), BorderLayout.NORTH);
+        JPanel actions = DashboardUi.card(new GridBagLayout(), Theme.MD);
+        DashboardUi.formItem(actions, DashboardUi.field("Course code", courseCode), 0, 1);
+        DashboardUi.formItem(actions, save, 1, 0);
+        heading.add(actions, BorderLayout.CENTER);
+        add(heading, BorderLayout.NORTH);
+        add(DashboardUi.split(listCard(), informationCard(), 0.46), BorderLayout.CENTER);
         add(status, BorderLayout.SOUTH);
         save.addActionListener(event -> saveCourse(courseCode.getText()));
         courseCode.addActionListener(event -> saveCourse(courseCode.getText()));
         refresh.addActionListener(event -> refresh());
         remove.addActionListener(event -> {
-            int index = courses.getSelectedIndex();
-            if (index >= 0) {
-                String code = rendered.courses.get(index).code;
+            Row selected = courses.getSelectedValue();
+            if (selected != null) {
+                String code = selected.code;
                 String selectedProfileId = controller.getActiveProfileId();
                 run("Removing saved course...", () -> controller.remove(code, selectedProfileId));
             }
         });
         render();
+    }
+
+    private JPanel listCard() {
+        JPanel card = DashboardUi.card(new BorderLayout(0, Theme.MD), Theme.LG);
+        card.setMinimumSize(new Dimension(270, 0));
+        card.setPreferredSize(new Dimension(400, 320));
+        JPanel header = DashboardUi.panel(new BorderLayout(Theme.SM, 0));
+        header.add(DashboardUi.section("Your saved list"), BorderLayout.CENTER);
+        header.add(refresh, BorderLayout.EAST);
+        card.add(header, BorderLayout.NORTH);
+        courses.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        courses.setCellRenderer(new CourseListRenderer<>(row -> row.code, row -> row.title));
+        courses.setBackground(Theme.PAPER);
+        courses.getAccessibleContext().setAccessibleName("Saved courses in saved order");
+        courses.addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) {
+                showSelection();
+            }
+        });
+        listBody.add(DashboardUi.scroll(courses), "list");
+        listBody.add(DashboardUi.state("No saved courses yet", "Save a course by code or from Find courses."), "empty");
+        listBody.add(DashboardUi.state("Loading saved courses…", "Checking your list."), "loading");
+        listBody.add(DashboardUi.state("No courses to display", "Check the message below and retry."), "error");
+        card.add(listBody, BorderLayout.CENTER);
+        return card;
+    }
+
+    private JPanel informationCard() {
+        JPanel card = DashboardUi.card(new BorderLayout(0, Theme.MD), Theme.LG);
+        card.setMinimumSize(new Dimension(300, 0));
+        card.setPreferredSize(new Dimension(450, 320));
+        card.add(DashboardUi.section("Course information"), BorderLayout.NORTH);
+        inspector.add(DashboardUi.state("Select a saved course", "Choose a course to inspect its information."), "empty");
+        JPanel selection = DashboardUi.panel(new BorderLayout(0, Theme.LG));
+        JPanel identity = DashboardUi.panel(new BorderLayout(0, Theme.XS));
+        title.setFont(Theme.TITLE.deriveFont(24f));
+        identity.add(selectedCode, BorderLayout.NORTH);
+        identity.add(title, BorderLayout.CENTER);
+        identity.add(listings, BorderLayout.SOUTH);
+        selection.add(identity, BorderLayout.NORTH);
+        selection.add(DashboardUi.scroll(details), BorderLayout.CENTER);
+        inspector.add(selection, "selection");
+        card.add(inspector, BorderLayout.CENTER);
+        card.add(DashboardUi.actions(remove), BorderLayout.SOUTH);
+        return card;
     }
 
     @Override
@@ -125,7 +164,9 @@ public final class SavedCoursesView extends JPanel {
             pendingSaves.addLast(new PendingSave(code, profileId));
             return;
         }
-        courseCode.setText(code);
+        if (profileId.equals(controller.getActiveProfileId())) {
+            courseCode.setText(code);
+        }
         run("Saving course...", () -> {
             controller.save(code, profileId);
             if (model.getState().error.isEmpty()) {
@@ -141,6 +182,11 @@ public final class SavedCoursesView extends JPanel {
         }
         busy = true;
         status.setText(message);
+        status.setToolTipText(message);
+        status.setForeground(Theme.BLUE);
+        if (rows.isEmpty()) {
+            listLayout.show(listBody, "loading");
+        }
         updateButtons();
         new SwingWorker<Void, Void>() {
             @Override
@@ -177,39 +223,57 @@ public final class SavedCoursesView extends JPanel {
 
     private void render() {
         State state = model.getState();
+        boolean switched = rendered == null || !rendered.profileId.equals(state.profileId);
+        if (switched) {
+            courseCode.setText("");
+            rows.clear();
+            showSelection();
+            profileLabel.setText("Active profile: " + state.profileId);
+            profileLabel.setToolTipText(profileLabel.getText());
+        }
         if (busy) {
-            if (rendered == null || !rendered.profileId.equals(state.profileId)) {
+            if (switched) {
                 rendered = state;
-                rows.clear();
-                courses.clearSelection();
-                details.setText("Select a saved course to inspect its information.");
                 status.setText(state.message);
-                profileLabel.setText("Demo profile: " + state.profileId);
-                updateButtons();
+                status.setToolTipText(state.message);
+                listLayout.show(listBody, "loading");
             }
             return;
         }
         if (state != rendered) {
-            int selected = courses.getSelectedIndex();
-            String code = rendered != null && selected >= 0 ? rendered.courses.get(selected).code : null;
-            rendered = state;
+            Row previous = courses.getSelectedValue();
             rows.clear();
-            for (int index = 0; index < state.courses.size(); index++) {
-                rows.addElement(state.courses.get(index).label);
-                if (state.courses.get(index).code.equals(code)) {
-                    courses.setSelectedIndex(index);
+            for (Row row : state.courses) {
+                rows.addElement(row);
+                if (previous != null && previous.code.equals(row.code)) {
+                    courses.setSelectedIndex(rows.size() - 1);
                 }
             }
+            rendered = state;
         }
+        String display = "list";
+        if (rows.isEmpty()) {
+            display = state.error.isEmpty() ? "empty" : "error";
+            if (state.error.isEmpty() && model.isProfileSwitchPending()) {
+                display = "loading";
+            }
+        }
+        listLayout.show(listBody, display);
         status.setText(state.message);
-        profileLabel.setText("Demo profile: " + state.profileId);
+        status.setToolTipText(state.message);
+        status.setForeground(state.error.isEmpty() ? Theme.MUTED : Theme.ERROR);
         showSelection();
     }
 
     private void showSelection() {
-        int index = courses.getSelectedIndex();
-        details.setText(index < 0 ? "Select a saved course to inspect its information." : rendered.courses.get(index).details);
+        Row row = courses.getSelectedValue();
+        selectedCode.setText(row == null ? "" : row.code);
+        title.setText(row == null ? "" : row.title);
+        title.setCaretPosition(0);
+        details.setText(row == null ? "" : row.metadata);
         details.setCaretPosition(0);
+        listings.setListings(row == null ? "" : row.code, row == null ? List.of() : row.calendarLinks);
+        inspectorLayout.show(inspector, row == null ? "empty" : "selection");
         updateButtons();
     }
 

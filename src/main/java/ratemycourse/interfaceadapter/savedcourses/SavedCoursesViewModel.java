@@ -75,13 +75,25 @@ public final class SavedCoursesViewModel {
 
     public static final class Row {
         public final String code;
+        public final String title;
         public final String label;
+        public final String metadata;
+        public final List<String> calendarLinks;
         public final String details;
 
-        Row(String code, String label, String details) {
+        Row(String code, String title, String metadata, List<String> calendarLinks) {
             this.code = code;
-            this.label = label;
-            this.details = details;
+            this.title = title;
+            this.label = code + " — " + title;
+            this.metadata = metadata;
+            this.calendarLinks = List.copyOf(calendarLinks);
+            this.details = label + "\n\n" + metadata + "\n\nOfficial listings:\n"
+                    + (calendarLinks.isEmpty() ? "Not provided" : String.join("\n", calendarLinks));
+        }
+
+        @Override
+        public String toString() {
+            return label;
         }
     }
 }

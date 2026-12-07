@@ -5,7 +5,7 @@ import java.beans.PropertyChangeSupport;
 
 public final class SubmitReviewViewModel {
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
-    private volatile State state = new State(false, "Enter the course and ratings.");
+    private volatile State state = new State(Feedback.READY, "Enter the course and ratings.");
 
     public State getState() {
         return state;
@@ -25,12 +25,18 @@ public final class SubmitReviewViewModel {
         changes.firePropertyChange("state", previous, next);
     }
 
+    public enum Feedback {
+        READY, SUBMITTING, SUCCESS, WARNING, ERROR
+    }
+
     public static final class State {
+        public final Feedback feedback;
         public final boolean success;
         public final String message;
 
-        State(boolean success, String message) {
-            this.success = success;
+        State(Feedback feedback, String message) {
+            this.feedback = feedback;
+            this.success = feedback == Feedback.SUCCESS;
             this.message = message;
         }
     }

@@ -30,11 +30,13 @@ Existing review files using schema version 1 remain readable; their reviews stay
 to UC3 statistics. The first accepted submission migrates the file to version 2 without assigning those reviews to a
 profile. One profile can submit one review per normalized course and term.
 
-![Saved courses with current course information](docs/images/uc4-saved-courses.png)
+For a live comparison, enter **CSC207H1** and **PSY100H1**. See the [four-screen walkthrough and screenshot gallery](docs/GUI_DESIGN.md#desktop-walkthrough-and-screenshots).
+
+![Saved courses with current course information](docs/images/gui-phase-2/uc4-saved-1024x768.png)
 
 See the [UC4 walkthrough, capture method, and completed manual verification](docs/UC4_VERIFICATION.md).
 
-To try persistence with a separate file, run this command twice from the same directory.
+To try persistence with the bundled offline catalogue and a separate file, run this command twice from the same directory.
 
 ```sh
 mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main" "-Dcatalogue.mode=demo" "-Dreviews.path=target/manual-check/reviews.json"
