@@ -50,7 +50,8 @@ class CourseBrowserTest {
             onEdt(() -> {
                 JList<?> results = results(host);
                 results.setSelectedIndex(0);
-                assertTrue(details(host).getText().contains("Software Design"));
+                assertEquals("Software Design", find(host, JTextArea.class, "Selected course title").getText());
+                assertTrue(details(host).getText().contains("Faculty: Arts & Science"));
                 return null;
             });
 
@@ -60,7 +61,8 @@ class CourseBrowserTest {
                 assertEquals(1, results.getModel().getSize());
                 assertTrue(results.getModel().getElementAt(0).toString().contains("MAT137Y1"));
                 assertEquals(-1, results.getSelectedIndex());
-                assertFalse(details(host).getText().contains("Software Design"));
+                assertEquals("", find(host, JTextArea.class, "Selected course title").getText());
+                assertEquals("", details(host).getText());
                 return null;
             });
 

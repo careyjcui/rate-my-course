@@ -1,75 +1,57 @@
 package ratemycourse.view;
 
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
+import java.awt.Dimension;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.beans.PropertyChangeListener;
 import java.util.concurrent.ExecutionException;
-import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import ratemycourse.interfaceadapter.compare.CompareCoursesController;
 import ratemycourse.interfaceadapter.compare.CompareCoursesViewModel;
-import ratemycourse.interfaceadapter.compare.CompareCoursesViewModel.Column;
 import ratemycourse.interfaceadapter.compare.CompareCoursesViewModel.State;
+import ratemycourse.view.theme.DashboardUi;
+import ratemycourse.view.theme.Theme;
 
 public final class CompareCoursesView extends JPanel {
-    private final JTextField first = new JTextField(10);
-    private final JTextField second = new JTextField(10);
-    private final JButton compare = new JButton("Compare");
-    private final JLabel status = new JLabel();
-    private final JTextArea left = columnArea("First course results");
-    private final JTextArea right = columnArea("Second course results");
+    private final JTextField first = DashboardUi.input(10);
+    private final JTextField second = DashboardUi.input(10);
+    private final JButton compare = DashboardUi.primary("Compare");
+    private final JLabel status = DashboardUi.status("Comparison status");
+    private final JPanel results = DashboardUi.panel(new BorderLayout());
     private final CompareCoursesController controller;
     private final CompareCoursesViewModel model;
     private String lastFirstCode;
     private String lastSecondCode;
     private boolean refreshPending;
+    private State renderedState;
     private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(this::renderWhenReady);
 
     public CompareCoursesView(CompareCoursesController controller, CompareCoursesViewModel model, String catalogLabel) {
-        super(new BorderLayout());
+        super(new BorderLayout(0, Theme.MD));
         this.controller = controller;
         this.model = model;
-        JPanel inputs = new JPanel(new FlowLayout(FlowLayout.LEADING));
-        addField(inputs, "First course", first);
-        addField(inputs, "Second course", second);
-        inputs.add(compare);
-        JPanel heading = new JPanel(new BorderLayout());
-        heading.add(new JLabel(catalogLabel + "   |   Review source: " + model.reviewSource), BorderLayout.NORTH);
+        DashboardUi.page(this);
+        JPanel heading = DashboardUi.panel(new BorderLayout(0, Theme.MD));
+        heading.add(DashboardUi.heading("Compare courses", "Catalogue  ·  " + catalogLabel,
+                "Review source: " + model.reviewSource), BorderLayout.NORTH);
+        JPanel inputs = DashboardUi.card(new GridBagLayout(), Theme.MD);
+        DashboardUi.formItem(inputs, DashboardUi.field("First course code", first), 0, 1);
+        DashboardUi.formItem(inputs, DashboardUi.field("Second course code", second), 1, 1);
+        DashboardUi.formItem(inputs, compare, 2, 0);
         heading.add(inputs, BorderLayout.CENTER);
-        heading.add(status, BorderLayout.SOUTH);
         add(heading, BorderLayout.NORTH);
-        JPanel columns = new JPanel(new GridLayout(1, 2, 8, 0));
-        columns.add(new JScrollPane(left));
-        columns.add(new JScrollPane(right));
-        add(columns, BorderLayout.CENTER);
+        add(results, BorderLayout.CENTER);
         compare.addActionListener(event -> compare(first.getText(), second.getText()));
         first.addActionListener(event -> compare.doClick());
         second.addActionListener(event -> compare.doClick());
-    }
-
-    private static void addField(JPanel inputs, String name, JTextField field) {
-        JLabel label = new JLabel(name);
-        label.setLabelFor(field);
-        inputs.add(label);
-        inputs.add(field);
-    }
-
-    private static JTextArea columnArea(String name) {
-        JTextArea area = new JTextArea();
-        area.getAccessibleContext().setAccessibleName(name);
-        area.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-        area.setEditable(false);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(true);
-        return area;
     }
 
     @Override
@@ -103,9 +85,9 @@ public final class CompareCoursesView extends JPanel {
         lastFirstCode = firstCode;
         lastSecondCode = secondCode;
         setBusy(true);
-        status.setText("Checking courses. The catalog may take a minute to wake up.");
-        left.setText("");
-        right.setText("");
+        renderedState = null;
+        status.setForeground(Theme.MUTED);
+        showMessage("Loading comparison…", "Checking courses. The catalog may take a minute to wake up.");
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() {
@@ -134,7 +116,11 @@ public final class CompareCoursesView extends JPanel {
 
     private void renderWhenReady() {
         if (compare.isEnabled() && !refreshPending) {
-            render(model.getState());
+            State state = model.getState();
+            if (state != renderedState) {
+                render(state);
+                renderedState = state;
+            }
         }
     }
 
@@ -145,24 +131,52 @@ public final class CompareCoursesView extends JPanel {
     }
 
     private void render(State state) {
+        status.setForeground(Theme.MUTED);
         if (state.courses.isEmpty()) {
-            status.setText(state.errorMessage.isEmpty() ? "Enter two full course codes." : state.errorMessage);
-            left.setText("");
-            right.setText("");
-            return;
+            if (state.errorMessage.isEmpty()) {
+                showMessage("Choose a pair of courses", "Enter two full course codes, such as CSC207H1 and MAT137Y1.");
+            }
+            else {
+                status.setForeground(Theme.ERROR);
+                showMessage("Comparison unavailable", state.errorMessage);
+            }
         }
-        status.setText("Review averages are out of 5.");
-        showColumn(left, state.courses.get(0));
-        showColumn(right, state.courses.get(1));
+        else {
+            status.setText("Review averages are out of 5.");
+            status.setToolTipText(null);
+            status.setHorizontalAlignment(JLabel.LEADING);
+            JPanel columns = new JPanel(new GridLayout(1, 2, Theme.MD, 0)) {
+                @Override
+                public Dimension getMaximumSize() {
+                    return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+                }
+            };
+            columns.setOpaque(false);
+            columns.add(ComparisonCard.create(state.courses.get(0), "First course results"));
+            columns.add(ComparisonCard.create(state.courses.get(1), "Second course results"));
+            JPanel stack = DashboardUi.panel(null);
+            stack.setLayout(new BoxLayout(stack, BoxLayout.PAGE_AXIS));
+            stack.add(columns);
+            stack.add(Box.createVerticalGlue());
+            JPanel comparison = DashboardUi.panel(new BorderLayout(0, Theme.SM));
+            comparison.add(status, BorderLayout.NORTH);
+            comparison.add(stack, BorderLayout.CENTER);
+            replaceResults(comparison);
+        }
     }
 
-    private static void showColumn(JTextArea area, Column course) {
-        String links = course.calendarLinks.isEmpty() ? CompareCoursesViewModel.MISSING_METADATA
-                : String.join("\n", course.calendarLinks);
-        area.setText(course.code + " — " + course.title + "\n\nFaculty: " + course.faculty + "\nCredits: " + course.credits
-                + "\n\nReviews: " + course.reviews.count + "\nEnjoyment: " + course.reviews.enjoyment
-                + "\nDifficulty: " + course.reviews.difficulty + "\nWorkload: " + course.reviews.workload
-                + "\n" + course.reviews.note + "\n\nOfficial listings\n" + links);
-        area.setCaretPosition(0);
+    private void showMessage(String title, String message) {
+        JPanel card = DashboardUi.card(new BorderLayout(), Theme.LG);
+        status.setText(message);
+        status.setToolTipText(message);
+        card.add(DashboardUi.state(title, status), BorderLayout.CENTER);
+        replaceResults(card);
+    }
+
+    private void replaceResults(JPanel content) {
+        results.removeAll();
+        results.add(content, BorderLayout.CENTER);
+        results.revalidate();
+        results.repaint();
     }
 }

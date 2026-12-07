@@ -1,20 +1,19 @@
 package ratemycourse.view;
 
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
+import java.awt.CardLayout;
+import java.awt.Dimension;
+import java.awt.GridBagLayout;
 import java.awt.event.HierarchyEvent;
 import java.beans.PropertyChangeListener;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
-import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -22,24 +21,35 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import ratemycourse.interfaceadapter.search.SearchController;
 import ratemycourse.interfaceadapter.search.SearchViewModel;
+import ratemycourse.interfaceadapter.search.SearchViewModel.Row;
 import ratemycourse.interfaceadapter.search.SearchViewModel.State;
+import ratemycourse.view.theme.CourseListRenderer;
+import ratemycourse.view.theme.DashboardUi;
+import ratemycourse.view.theme.Theme;
 
 /** Swing adapter: invokes the controller in a worker and renders presenter-owned display state. */
 public final class CourseBrowser extends JPanel {
     private final SearchController controller;
     private final SearchViewModel viewModel;
-    private final JTextField query = new JTextField(16);
-    private final JTextField subject = new JTextField(5);
-    private final JComboBox<String> year = new JComboBox<>(new String[]{"All levels", "1", "2", "3", "4"});
-    private final JButton search = new JButton("Search");
-    private final JButton retry = new JButton("Retry");
-    private final JButton previous = new JButton("Previous");
-    private final JButton next = new JButton("Next");
-    private final JButton save = new JButton("Save selected course");
-    private final JLabel status = new JLabel("Loading courses...");
-    private final DefaultListModel<String> listModel = new DefaultListModel<>();
-    private final JList<String> results = new JList<>(listModel);
-    private final JTextArea details = new JTextArea();
+    private final JTextField query = DashboardUi.searchField(16);
+    private final JTextField subject = DashboardUi.input(6);
+    private final JComboBox<String> year = DashboardUi.dropdown("All levels", "1", "2", "3", "4");
+    private final JButton search = DashboardUi.primary("Search");
+    private final JButton retry = DashboardUi.secondary("Retry");
+    private final JButton previous = DashboardUi.secondary("Previous");
+    private final JButton next = DashboardUi.secondary("Next");
+    private final JButton save = DashboardUi.primary("Save selected course");
+    private final JLabel status = DashboardUi.status("Search status");
+    private final JLabel pageNumber = DashboardUi.text("", Theme.LABEL, Theme.MUTED);
+    private final DefaultListModel<Row> listModel = new DefaultListModel<>();
+    private final JList<Row> results = new JList<>(listModel);
+    private final CardLayout resultLayout = new CardLayout();
+    private final JPanel resultBody = DashboardUi.panel(resultLayout);
+    private final CardLayout inspectorLayout = new CardLayout();
+    private final JPanel inspector = DashboardUi.panel(inspectorLayout);
+    private final JLabel selectedCode = DashboardUi.text("", Theme.SECTION, Theme.BLUE);
+    private final JTextArea selectedTitle = DashboardUi.readingArea("Selected course title");
+    private final JTextArea details = DashboardUi.readingArea("Selected course metadata");
     private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(this::renderLatestState);
     private State renderedState;
     private boolean busy;
@@ -51,56 +61,31 @@ public final class CourseBrowser extends JPanel {
 
     public CourseBrowser(SearchController controller, SearchViewModel viewModel, String catalogueLabel,
             Consumer<String> saveCourse) {
-        super(new BorderLayout());
+        super(new BorderLayout(0, Theme.MD));
         this.controller = controller;
         this.viewModel = viewModel;
+        DashboardUi.page(this);
         save.setVisible(saveCourse != null);
         save.setEnabled(false);
         save.addActionListener(event -> {
-            int index = results.getSelectedIndex();
-            if (index >= 0 && saveCourse != null) {
-                saveCourse.accept(renderedState.courses.get(index).code);
+            Row course = results.getSelectedValue();
+            if (course != null && saveCourse != null) {
+                saveCourse.accept(course.code);
             }
         });
-        JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        addLabelled(filters, "Course code or name", query);
-        addLabelled(filters, "Subject (e.g. CSC)", subject);
-        addLabelled(filters, "Code level", year);
-        filters.add(search);
-        filters.add(retry);
-        retry.setVisible(false);
-        status.getAccessibleContext().setAccessibleName("Search status");
-        details.setEditable(false);
-        details.setLineWrap(true);
-        details.setWrapStyleWord(true);
-        details.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        details.getAccessibleContext().setAccessibleName("Selected course metadata");
-        results.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        results.getAccessibleContext().setAccessibleName("Matching courses");
-        results.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) {
-                int index = results.getSelectedIndex();
-                if (index >= 0) {
-                    details.setText(renderedState.courses.get(index).details);
-                    details.setCaretPosition(0);
-                }
-                save.setEnabled(!busy && index >= 0);
-            }
-        });
-        JSplitPane content = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
-                new JScrollPane(results), new JScrollPane(details));
-        content.setResizeWeight(0.5);
-        JPanel heading = new JPanel(new BorderLayout());
-        heading.add(new JLabel(catalogueLabel), BorderLayout.NORTH);
+
+        JPanel heading = DashboardUi.panel(new BorderLayout(0, Theme.MD));
+        heading.add(DashboardUi.heading("Find courses", "Catalogue  ·  " + catalogueLabel), BorderLayout.NORTH);
+        JPanel filters = DashboardUi.card(new GridBagLayout(), Theme.MD);
+        DashboardUi.formItem(filters, DashboardUi.field("Course code or name", query), 0, 3);
+        DashboardUi.formItem(filters, DashboardUi.field("Subject (e.g. CSC)", subject), 1, 1);
+        DashboardUi.formItem(filters, DashboardUi.field("Code level", year), 2, 0);
+        DashboardUi.formItem(filters, search, 3, 0);
         heading.add(filters, BorderLayout.CENTER);
-        heading.add(status, BorderLayout.SOUTH);
-        JPanel pages = new JPanel();
-        pages.add(previous);
-        pages.add(next);
-        pages.add(save);
         add(heading, BorderLayout.NORTH);
-        add(content, BorderLayout.CENTER);
-        add(pages, BorderLayout.SOUTH);
+
+        add(DashboardUi.split(resultCard(), informationCard(), 0.46), BorderLayout.CENTER);
+
         search.addActionListener(event -> submit());
         query.addActionListener(event -> submit());
         subject.addActionListener(event -> submit());
@@ -119,6 +104,70 @@ public final class CourseBrowser extends JPanel {
         });
     }
 
+    private JPanel resultCard() {
+        JPanel card = DashboardUi.card(new BorderLayout(0, Theme.SM), Theme.LG);
+        card.setMinimumSize(new Dimension(270, 0));
+        card.setPreferredSize(new Dimension(400, 320));
+        JPanel header = DashboardUi.panel(new BorderLayout(0, Theme.XS));
+        header.add(DashboardUi.section("Course results"), BorderLayout.NORTH);
+        header.add(status, BorderLayout.CENTER);
+        card.add(header, BorderLayout.NORTH);
+        results.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        results.setCellRenderer(new CourseListRenderer());
+        results.setBackground(Theme.PAPER);
+        results.getAccessibleContext().setAccessibleName("Matching courses");
+        results.addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) {
+                inspectSelection();
+            }
+        });
+        resultBody.add(DashboardUi.scroll(results), "list");
+        resultBody.add(DashboardUi.state("Searching the catalogue…", "Results will appear here."), "loading");
+        resultBody.add(DashboardUi.state("No courses on this page", "Adjust your filters or return to a previous page."), "empty");
+        JPanel failure = DashboardUi.panel(new BorderLayout());
+        failure.add(DashboardUi.state("Search unavailable", "Retry to repeat this request."), BorderLayout.CENTER);
+        retry.setVisible(false);
+        failure.add(DashboardUi.actions(retry), BorderLayout.SOUTH);
+        resultBody.add(failure, "error");
+        card.add(resultBody, BorderLayout.CENTER);
+
+        JPanel pages = DashboardUi.panel(new BorderLayout(Theme.SM, 0));
+        pages.add(pageNumber, BorderLayout.WEST);
+        pages.add(DashboardUi.actions(previous, next), BorderLayout.EAST);
+        card.add(pages, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private JPanel informationCard() {
+        JPanel card = DashboardUi.card(new BorderLayout(0, Theme.MD), Theme.LG);
+        card.setMinimumSize(new Dimension(300, 0));
+        card.setPreferredSize(new Dimension(450, 320));
+        card.add(DashboardUi.section("Course information"), BorderLayout.NORTH);
+        JPanel selection = DashboardUi.panel(new BorderLayout(0, Theme.LG));
+        JPanel identity = DashboardUi.panel(new BorderLayout(0, Theme.XS));
+        selectedTitle.setFont(Theme.TITLE.deriveFont(24f));
+        identity.add(selectedCode, BorderLayout.NORTH);
+        identity.add(selectedTitle, BorderLayout.CENTER);
+        selection.add(identity, BorderLayout.NORTH);
+        selection.add(DashboardUi.scroll(details), BorderLayout.CENTER);
+        inspector.add(DashboardUi.state("Select a course", "Choose a result to see its official information."), "empty");
+        inspector.add(selection, "selection");
+        card.add(inspector, BorderLayout.CENTER);
+        card.add(DashboardUi.actions(save), BorderLayout.SOUTH);
+        return card;
+    }
+
+    private void inspectSelection() {
+        Row course = results.getSelectedValue();
+        selectedCode.setText(course == null ? "" : course.code);
+        selectedTitle.setText(course == null ? "" : course.title);
+        selectedTitle.setCaretPosition(0);
+        details.setText(course == null ? "" : course.details);
+        details.setCaretPosition(0);
+        inspectorLayout.show(inspector, course == null ? "empty" : "selection");
+        save.setEnabled(!busy && course != null);
+    }
+
     @Override
     public void addNotify() {
         super.addNotify();
@@ -133,13 +182,6 @@ public final class CourseBrowser extends JPanel {
     public void removeNotify() {
         viewModel.removeListener(listener);
         super.removeNotify();
-    }
-
-    private static void addLabelled(JPanel panel, String text, javax.swing.JComponent component) {
-        JLabel label = new JLabel(text);
-        label.setLabelFor(component);
-        panel.add(label);
-        panel.add(component);
     }
 
     private void submit() {
@@ -157,9 +199,11 @@ public final class CourseBrowser extends JPanel {
         retryAction = action;
         setBusy(true);
         status.setText("Loading courses... The API may need a minute to wake up.");
+        status.setForeground(Theme.MUTED);
+        pageNumber.setText("");
         retry.setVisible(false);
         listModel.clear();
-        details.setText("");
+        resultLayout.show(resultBody, "loading");
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() {
@@ -196,15 +240,27 @@ public final class CourseBrowser extends JPanel {
     private void render(State state) {
         listModel.clear();
         renderedState = state;
-        state.courses.forEach(course -> listModel.addElement(course.label));
-        status.setText(state.status);
-        details.setText(state.error.isEmpty() ? "Select a result to inspect its course metadata." : "");
-        retry.setVisible(!state.error.isEmpty());
-        updatePageButtons();
+        state.courses.forEach(listModel::addElement);
+        if (!state.error.isEmpty()) {
+            showFailure(state.status);
+        }
+        else {
+            status.setText(state.status);
+            status.setToolTipText(state.status);
+            status.setForeground(Theme.MUTED);
+            retry.setVisible(false);
+            pageNumber.setText("Page " + state.page);
+            resultLayout.show(resultBody, state.courses.isEmpty() ? "empty" : "list");
+            updatePageButtons();
+        }
     }
 
     private void showFailure(String message) {
         status.setText(message);
+        status.setToolTipText(message);
+        status.setForeground(Theme.ERROR);
+        pageNumber.setText("");
+        resultLayout.show(resultBody, "error");
         retry.setVisible(true);
         previous.setEnabled(false);
         next.setEnabled(false);

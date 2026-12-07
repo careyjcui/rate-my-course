@@ -43,13 +43,20 @@ public final class SearchViewModel {
 
     public static final class Row {
         public final String code;
+        public final String title;
         public final String label;
         public final String details;
 
-        Row(String code, String label, String details) {
+        Row(String code, String title, String details) {
             this.code = code;
-            this.label = label;
+            this.title = title;
+            this.label = code + " — " + title;
             this.details = details;
+        }
+
+        @Override
+        public String toString() {
+            return label;
         }
     }
 }
