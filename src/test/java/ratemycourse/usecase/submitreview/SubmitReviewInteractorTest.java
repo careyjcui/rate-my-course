@@ -19,17 +19,22 @@ class SubmitReviewInteractorTest {
     void validSubmissionIsNormalizedAndSaved() {
         List<SubmitReviewInputData> saved = new ArrayList<>();
         SubmitReviewInteractor interactor = new SubmitReviewInteractor(code -> Optional.of(COURSE),
-                (ReviewSubmissionRepository) saved::add, output -> {
+                submission -> {
+                    saved.add(submission);
+                    return ReviewSubmissionRepository.SaveResult.SAVED;
+                }, output -> {
                     assertEquals(Status.SUCCESS, output.status);
                     assertEquals("CSC207H1", output.courseCode);
                 });
 
-        interactor.submit(new SubmitReviewInputData(" csc207h1 ", " Fall 2026 ", 5, 3, 4, " Helpful course "));
+        interactor.submit(new SubmitReviewInputData(" csc207h1 ", " Fall 2026 ", 5, 3, 4, " Helpful course ",
+                "demo-profile"));
 
         assertEquals(1, saved.size());
         assertEquals("CSC207H1", saved.get(0).courseCode);
-        assertEquals("Fall 2026", saved.get(0).term);
+        assertEquals("fall 2026", saved.get(0).term);
         assertEquals("Helpful course", saved.get(0).comment);
+        assertEquals("demo-profile", saved.get(0).profileId);
     }
 
     @Test
@@ -37,7 +42,11 @@ class SubmitReviewInteractorTest {
         List<SubmitReviewInputData> saved = new ArrayList<>();
         List<Status> statuses = new ArrayList<>();
         SubmitReviewInteractor interactor = new SubmitReviewInteractor(code -> Optional.empty(),
-                (ReviewSubmissionRepository) saved::add, output -> statuses.add(output.status));
+                submission -> {
+                    saved.add(submission);
+                    return ReviewSubmissionRepository.SaveResult.SAVED;
+                },
+                output -> statuses.add(output.status));
 
         interactor.submissionStarted();
         interactor.submit(new SubmitReviewInputData("CSC207H1", "Fall 2026", 6, 3, 4, ""));
@@ -58,5 +67,16 @@ class SubmitReviewInteractorTest {
                 });
 
         interactor.submit(new SubmitReviewInputData("CSC207H1", "Fall 2026", 5, 3, 4, ""));
+    }
+
+    @Test
+    void reportsDuplicateOutcomeWithoutSavingAnotherSubmission() {
+        List<Status> statuses = new ArrayList<>();
+        SubmitReviewInteractor interactor = new SubmitReviewInteractor(code -> Optional.of(COURSE),
+                submission -> ReviewSubmissionRepository.SaveResult.DUPLICATE, output -> statuses.add(output.status));
+
+        interactor.submit(new SubmitReviewInputData("CSC207H1", "Fall 2026", 5, 3, 4, "", "Alice"));
+
+        assertEquals(List.of(Status.DUPLICATE_REVIEW), statuses);
     }
 }

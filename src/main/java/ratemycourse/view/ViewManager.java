@@ -4,6 +4,9 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.FlowLayout;
 import java.util.EnumMap;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.ButtonGroup;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
@@ -18,13 +21,49 @@ public final class ViewManager extends JPanel {
     private final ButtonGroup group = new ButtonGroup();
     private final EnumMap<Screen, JToggleButton> buttons = new EnumMap<>(Screen.class);
     private final ViewManagerModel model;
+    private final ratemycourse.profile.ActiveProfile activeProfile;
+    private final JComboBox<String> profileSelector = new JComboBox<>();
+    private boolean refreshingProfiles;
 
     public ViewManager(ViewManagerModel model) {
+        this(model, new ratemycourse.profile.ActiveProfile("demo-profile"));
+    }
+
+    public ViewManager(ViewManagerModel model, ratemycourse.profile.ActiveProfile activeProfile) {
         super(new BorderLayout());
         this.model = model;
-        add(navigation, BorderLayout.NORTH);
+        this.activeProfile = activeProfile;
+        JPanel shell = new JPanel(new BorderLayout());
+        shell.add(navigation, BorderLayout.CENTER);
+        JPanel profile = new JPanel(new FlowLayout(FlowLayout.TRAILING));
+        profile.add(new JLabel("Active profile:"));
+        profileSelector.setEditable(true);
+        refreshProfiles();
+        profile.add(profileSelector);
+        JButton useProfile = new JButton("Use profile");
+        useProfile.addActionListener(event -> useSelectedProfile());
+        profile.add(useProfile);
+        shell.add(profile, BorderLayout.EAST);
+        add(shell, BorderLayout.NORTH);
         add(cards, BorderLayout.CENTER);
+        activeProfile.addListener(event -> refreshProfiles());
         model.addListener(event -> showActive());
+    }
+
+    private void useSelectedProfile() {
+        Object selected = profileSelector.getEditor().getItem();
+        if (selected != null && !selected.toString().isBlank()) {
+            activeProfile.selectOrCreate(selected.toString());
+        }
+    }
+
+    private void refreshProfiles() {
+        String current = activeProfile.getId();
+        refreshingProfiles = true;
+        profileSelector.removeAllItems();
+        activeProfile.getProfiles().stream().sorted().forEach(profileSelector::addItem);
+        profileSelector.setSelectedItem(current);
+        refreshingProfiles = false;
     }
 
     public void addView(Screen screen, JPanel view) {

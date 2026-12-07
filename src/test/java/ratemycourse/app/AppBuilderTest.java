@@ -108,6 +108,7 @@ class AppBuilderTest {
             try {
                 CompareCoursesView compare = startComparison(shell);
                 awaitStats(compare, 0, "N/A", "N/A", "N/A");
+                selectProfile(shell, "Reviewer One");
                 submitReview(shell, "5", "2", "1");
                 navigate(shell, "Compare courses");
                 awaitStats(compare, 1, "5.00", "2.00", "1.00");
@@ -117,6 +118,7 @@ class AppBuilderTest {
                     children(compare, JTextField.class).get(1).setText("CSC148H1");
                     return null;
                 });
+                selectProfile(shell, "Reviewer Two");
                 submitReview(shell, "3", "4", "3");
                 navigate(shell, "Compare courses");
                 awaitStats(compare, 2, "4.00", "3.00", "2.00");
@@ -136,6 +138,7 @@ class AppBuilderTest {
             try {
                 CompareCoursesView compare = startComparison(restarted);
                 awaitStats(compare, 2, "4.00", "3.00", "2.00");
+                selectProfile(restarted, "Reviewer Three");
                 submitReview(restarted, "4", "3", "2");
                 Files.writeString(file, "truncated");
                 navigate(restarted, "Compare courses");
@@ -185,6 +188,7 @@ class AppBuilderTest {
                 return null;
             });
             failing.set(false);
+            selectProfile(shell, "Reviewer Two");
             submitReview(shell, "3", "4", "3");
             navigate(shell, "Compare courses");
             awaitStats(compare, 2, "4.00", "3.00", "2.00");
@@ -367,7 +371,18 @@ class AppBuilderTest {
             return panel;
         });
         awaitUi(() -> button(submit, "Submit review").isEnabled() && children(submit, JLabel.class).stream()
-                .anyMatch(label -> label.getText().equals("Review submitted for CSC207H1.")));
+                .anyMatch(label -> label.getText().equals("Review submitted for CSC207H1.")),
+                () -> "Review status: " + children(submit, JLabel.class).stream()
+                        .map(JLabel::getText).collect(java.util.stream.Collectors.joining(" | ")));
+    }
+
+    private static void selectProfile(ViewManager shell, String profile) throws Exception {
+        onEdt(() -> {
+            JComboBox<?> selector = children(shell, JComboBox.class).get(0);
+            selector.setSelectedItem(profile);
+            button(shell, "Use profile").doClick(0);
+            return null;
+        });
     }
 
     private static void awaitStats(CompareCoursesView compare, int count, String enjoyment, String difficulty, String workload)
@@ -425,9 +440,13 @@ class AppBuilderTest {
     }
 
     private static void awaitUi(BooleanSupplier condition) throws Exception {
+        awaitUi(condition, () -> "Timed out waiting for the Swing worker to render");
+    }
+
+    private static void awaitUi(BooleanSupplier condition, java.util.function.Supplier<String> failureMessage) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (!onEdt(condition::getAsBoolean)) {
-            assertTrue(System.nanoTime() < deadline, "Timed out waiting for the Swing worker to render");
+            assertTrue(System.nanoTime() < deadline, failureMessage.get());
             Thread.sleep(10);
         }
     }

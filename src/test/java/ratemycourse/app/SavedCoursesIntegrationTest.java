@@ -53,7 +53,7 @@ class SavedCoursesIntegrationTest {
             awaitUi(() -> list(search).getModel().getSize() == 8 && button(search, "Search").isEnabled());
             edt(() -> {
                 list(search).setSelectedIndex(0);
-                assertTrue(button(search, "Save selected course").isEnabled());
+            assertTrue(button(search, "Save selected course").isEnabled());
                 button(search, "Save selected course").doClick(0);
                 return null;
             });
@@ -101,6 +101,7 @@ class SavedCoursesIntegrationTest {
         try {
             ViewManager first = open(AppBuilder.configured());
             try {
+                selectProfile(first, "Alice");
                 navigate(first, "Saved courses");
                 SavedCoursesView saved = child(first, SavedCoursesView.class);
                 awaitReady(saved, "No saved courses.");
@@ -111,6 +112,7 @@ class SavedCoursesIntegrationTest {
             }
             ViewManager restarted = open(AppBuilder.configured());
             try {
+                selectProfile(restarted, "Alice");
                 navigate(restarted, "Saved courses");
                 SavedCoursesView saved = child(restarted, SavedCoursesView.class);
                 awaitReady(saved, "1 saved course.");
@@ -121,6 +123,7 @@ class SavedCoursesIntegrationTest {
             System.setProperty("profile.id", "Bob");
             ViewManager other = open(AppBuilder.configured());
             try {
+                selectProfile(other, "Bob");
                 navigate(other, "Saved courses");
                 SavedCoursesView saved = child(other, SavedCoursesView.class);
                 awaitReady(saved, "No saved courses.");
@@ -142,6 +145,85 @@ class SavedCoursesIntegrationTest {
             restore("catalogue.path", oldCatalog);
             restore("savedcourses.path", oldPath);
             restore("profile.id", oldProfile);
+        }
+    }
+
+    @Test
+    void profileSelectorCreatesProfilesAndKeepsSavedCoursesIsolated() throws Exception {
+        Path file = directory.resolve("profiles.json");
+        JsonSavedCourseRepository repository = new JsonSavedCourseRepository(file);
+        ViewManager shell = open(builder(repository, catalog, "demo-profile"));
+        try {
+            SavedCoursesView saved = child(shell, SavedCoursesView.class);
+            navigate(shell, "Saved courses");
+            awaitReady(saved, "No saved courses.");
+            selectProfile(shell, "Alice");
+            awaitReady(saved, "No saved courses.");
+            save(saved, "CSC207H1");
+            awaitReady(saved, "Saved CSC207H1.");
+
+            selectProfile(shell, "Bob");
+            awaitReady(saved, "No saved courses.");
+            save(saved, "MAT137Y1");
+            awaitReady(saved, "Saved MAT137Y1.");
+
+            selectProfile(shell, "Alice");
+            awaitReady(saved, "1 saved course.");
+            assertEquals(List.of("CSC207H1"), repository.load("Alice").getCourseCodes());
+            assertEquals(List.of("MAT137Y1"), repository.load("Bob").getCourseCodes());
+        } finally {
+            close(shell);
+        }
+    }
+
+    @Test
+    void switchingProfilesDuringLoadClearsOldRowsBeforeTheRequestFinishes() throws Exception {
+        JsonSavedCourseRepository repository = new JsonSavedCourseRepository(directory.resolve("switching.json"));
+        repository.addIfAbsent("Alice", "CSC207H1");
+        repository.addIfAbsent("Bob", "MAT137Y1");
+        CountDownLatch lookupStarted = new CountDownLatch(1);
+        CountDownLatch releaseLookup = new CountDownLatch(1);
+        AtomicBoolean blockLookup = new AtomicBoolean();
+        CourseCatalog delayedCatalog = code -> {
+            if (blockLookup.get()) {
+                lookupStarted.countDown();
+                try {
+                    assertTrue(releaseLookup.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new DataAccessException("Catalog lookup interrupted.", exception);
+                }
+            }
+            return catalog.findByCode(code);
+        };
+        ViewManager shell = open(builder(repository, delayedCatalog, "Alice"));
+        try {
+            SavedCoursesView saved = child(shell, SavedCoursesView.class);
+            navigate(shell, "Saved courses");
+            awaitReady(saved, "1 saved course.");
+            assertTrue(edt(() -> list(saved).getModel().getElementAt(0).toString().contains("CSC207H1")));
+
+            blockLookup.set(true);
+            edt(() -> {
+                button(saved, "Refresh").doClick(0);
+                return null;
+            });
+            assertTrue(lookupStarted.await(5, TimeUnit.SECONDS), "The UC4 background load should be in progress.");
+            selectProfile(shell, "Bob");
+            edt(() -> {
+                assertEquals(0, list(saved).getModel().getSize(), "Alice's rows must clear while her load is blocked.");
+                assertTrue(children(saved, JLabel.class).stream()
+                        .anyMatch(label -> "Demo profile: Bob".equals(label.getText())));
+                return null;
+            });
+
+            blockLookup.set(false);
+            releaseLookup.countDown();
+            awaitReady(saved, "1 saved course.");
+            assertTrue(edt(() -> list(saved).getModel().getElementAt(0).toString().contains("MAT137Y1")));
+        } finally {
+            releaseLookup.countDown();
+            close(shell);
         }
     }
 
@@ -362,6 +444,14 @@ class SavedCoursesIntegrationTest {
     private static void removeSelected(SavedCoursesView view) throws Exception {
         edt(() -> {
             button(view, "Remove selected course").doClick(0);
+            return null;
+        });
+    }
+
+    private static void selectProfile(ViewManager shell, String profile) throws Exception {
+        edt(() -> {
+            ((javax.swing.JComboBox<?>) child(shell, javax.swing.JComboBox.class)).setSelectedItem(profile);
+            button(shell, "Use profile").doClick(0);
             return null;
         });
     }

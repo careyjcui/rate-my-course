@@ -23,9 +23,12 @@ that list is a previous snapshot until Refresh succeeds. Runtime data is ignored
 Use `"-Dsavedcourses.path=path/to/saved.json"` to select another file; its parent directory must already exist.
 UC4 uses the provisional demo profile `demo-profile`, configurable with `"-Dprofile.id=Alice"`. IDs are case-sensitive,
 with surrounding whitespace removed. Reusing a file with another ID loads that profile's separate list.
-The shared selector described in the architecture notes has not been implemented. This option applies to UC4 only;
-UC2 reviews remain unattributed. The original blueprint is not in this checkout, so the default name and UC1 button
-placement must be confirmed against that document. A shared identity system requires coordination with UC2.
+The shared application toolbar lets you choose a profile or type a new name and click **Use profile**. It starts at `demo-profile` unless
+`-Dprofile.id=Alice` selects another initial profile. Reviews are attributed to the active profile, and saved courses are
+isolated by profile. UC3 aggregates all submitted reviews across profiles. This is a local demo selector, not sign-in.
+Existing review files using schema version 1 remain readable; their reviews stay unattributed and continue contributing
+to UC3 statistics. The first accepted submission migrates the file to version 2 without assigning those reviews to a
+profile. One profile can submit one review per normalized course and term.
 
 ![Saved courses with current course information](docs/images/uc4-saved-courses.png)
 

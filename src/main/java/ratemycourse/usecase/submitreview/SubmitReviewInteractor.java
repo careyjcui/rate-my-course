@@ -6,6 +6,7 @@ import ratemycourse.entity.Review;
 import ratemycourse.usecase.gateway.DataAccessException;
 import ratemycourse.usecase.gateway.CourseCatalog;
 import ratemycourse.usecase.gateway.ReviewSubmissionRepository;
+import ratemycourse.usecase.gateway.ReviewSubmissionRepository.SaveResult;
 import ratemycourse.usecase.submitreview.SubmitReviewOutputData.Status;
 
 /** Validates and stores one review submission. */
@@ -61,12 +62,14 @@ public final class SubmitReviewInteractor implements SubmitReviewInputBoundary {
             output.present(new SubmitReviewOutputData(Status.CATALOG_FAILURE, code, exception.getMessage()));
             return;
         }
-        SubmitReviewInputData normalized = new SubmitReviewInputData(code, term,
+        String normalizedTerm = term.replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        SubmitReviewInputData normalized = new SubmitReviewInputData(code, normalizedTerm,
                 input.enjoyment, input.difficulty, input.workload,
-                input.comment == null ? "" : input.comment.strip());
+                input.comment == null ? "" : input.comment.strip(), input.profileId);
         try {
-            repository.save(normalized);
-            output.present(new SubmitReviewOutputData(Status.SUCCESS, normalized.courseCode, ""));
+            SaveResult result = repository.saveIfUnique(normalized);
+            Status status = result == SaveResult.SAVED ? Status.SUCCESS : Status.DUPLICATE_REVIEW;
+            output.present(new SubmitReviewOutputData(status, normalized.courseCode, ""));
         }
         catch (DataAccessException exception) {
             output.present(new SubmitReviewOutputData(Status.STORAGE_FAILURE, normalized.courseCode,

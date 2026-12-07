@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import ratemycourse.entity.Review;
 import ratemycourse.usecase.gateway.DataAccessException;
+import ratemycourse.usecase.gateway.ReviewSubmissionRepository;
 import ratemycourse.usecase.submitreview.SubmitReviewInputData;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,7 +41,7 @@ class JsonReviewRepositoryTest {
         JsonReviewRepository repository = new JsonReviewRepository(path);
         assertTrue(repository.findByCourseCode("CSC207H1").isEmpty());
         assertFalse(Files.exists(path));
-        repository.save(FIRST);
+        repository.saveIfUnique(withProfile(FIRST, "Alice"));
         assertEquals(1, new JsonReviewRepository(path).findByCourseCode("CSC207H1").size());
     }
 
@@ -51,7 +52,7 @@ class JsonReviewRepositoryTest {
         JsonReviewRepository repository = new JsonReviewRepository(path);
         assertTrue(repository.findByCourseCode("MAT137Y1").isEmpty());
         assertEquals(EMPTY, Files.readString(path));
-        repository.save(FIRST);
+        repository.saveIfUnique(withProfile(FIRST, "Alice"));
         assertEquals(1, repository.findByCourseCode("CSC207H1").size());
     }
 
@@ -60,9 +61,9 @@ class JsonReviewRepositoryTest {
         Path path = directory.resolve("reviews.json");
         JsonReviewRepository first = new JsonReviewRepository(path);
         JsonReviewRepository second = new JsonReviewRepository(path);
-        first.save(FIRST);
-        second.save(new SubmitReviewInputData("MAT137Y1", "Winter 2027", 1, 5, 2, ""));
-        second.save(new SubmitReviewInputData("CsC207H1", "Fall 2026", 3, 4, 1, "Second response"));
+        first.saveIfUnique(withProfile(FIRST, "Alice"));
+        second.saveIfUnique(new SubmitReviewInputData("MAT137Y1", "Winter 2027", 1, 5, 2, "", "Alice"));
+        second.saveIfUnique(new SubmitReviewInputData("CsC207H1", "Fall 2026", 3, 4, 1, "Second response", "Bob"));
 
         List<Review> ratings = first.findByCourseCode(" cSc207h1 ");
         assertEquals(2, ratings.size());
@@ -74,16 +75,17 @@ class JsonReviewRepositoryTest {
         assertTrue(restarted.findByCourseCode("MAT223H1").isEmpty());
 
         JsonObject document = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
-        assertEquals(1, document.get("schemaVersion").getAsInt());
+        assertEquals(2, document.get("schemaVersion").getAsInt());
         JsonArray rows = document.getAsJsonArray("reviews");
         assertEquals(3, rows.size());
-        assertRow(rows.get(0).getAsJsonObject(), "CSC207H1", "Fall 2026", FIRST.comment, 5, 2, 3);
-        assertRow(rows.get(1).getAsJsonObject(), "MAT137Y1", "Winter 2027", "", 1, 5, 2);
-        assertRow(rows.get(2).getAsJsonObject(), "CSC207H1", "Fall 2026", "Second response", 3, 4, 1);
+        assertRow(rows.get(0).getAsJsonObject(), "CSC207H1", "fall 2026", FIRST.comment, 5, 2, 3);
+        assertRow(rows.get(1).getAsJsonObject(), "MAT137Y1", "winter 2027", "", 1, 5, 2);
+        assertRow(rows.get(2).getAsJsonObject(), "CSC207H1", "fall 2026", "Second response", 3, 4, 1);
+        assertEquals("Alice", rows.get(0).getAsJsonObject().get("profileId").getAsString());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "   ", "{broken", "null", "[]", "{}", "{\"schemaVersion\":2,\"reviews\":[]}",
+    @ValueSource(strings = {"", "   ", "{broken", "null", "[]", "{}", "{\"schemaVersion\":3,\"reviews\":[]}",
         "{\"schemaVersion\":1,\"reviews\":null}", "{\"schemaVersion\":1,\"reviews\":[],\"reviews\":[]}",
         "{\"schemaVersion\":1,\"reviews\":[],\"other\":1}", "{\"schemaVersion\":1,\"reviews\":[", EMPTY + " {}"})
     void damagedOrUnsupportedDocumentCannotBeReadOrReplaced(String document) throws Exception {
@@ -111,32 +113,34 @@ class JsonReviewRepositoryTest {
         byte[] invalid = {(byte) 0xc3, 0x28};
         Files.write(path, invalid);
         JsonReviewRepository repository = new JsonReviewRepository(path);
-        assertThrows(DataAccessException.class, () -> repository.save(FIRST));
+        assertThrows(DataAccessException.class, () -> repository.saveIfUnique(withProfile(FIRST, "Alice")));
         assertArrayEquals(invalid, Files.readAllBytes(path));
 
         JsonReviewRepository wrongPath = new JsonReviewRepository(directory);
         assertThrows(DataAccessException.class, () -> wrongPath.findByCourseCode("CSC207H1"));
         // Keep the lock and every test artifact inside the temporary directory.
         Files.createDirectory(directory.resolve("folder"));
-        assertThrows(DataAccessException.class, () -> new JsonReviewRepository(directory.resolve("folder")).save(FIRST));
-        assertThrows(DataAccessException.class, () -> new JsonReviewRepository(path.resolve("child.json")).save(FIRST));
+        assertThrows(DataAccessException.class, () -> new JsonReviewRepository(directory.resolve("folder"))
+                .saveIfUnique(withProfile(FIRST, "Alice")));
+        assertThrows(DataAccessException.class, () -> new JsonReviewRepository(path.resolve("child.json"))
+                .saveIfUnique(withProfile(FIRST, "Alice")));
     }
 
     @Test
     void failedUtf8WritePreservesEveryOriginalByteAndAllowsRetry() throws Exception {
         Path path = directory.resolve("reviews.json");
         JsonReviewRepository repository = new JsonReviewRepository(path);
-        repository.save(FIRST);
+        repository.saveIfUnique(withProfile(FIRST, "Alice"));
         byte[] original = Files.readAllBytes(path);
         // An unpaired surrogate cannot be written by the UTF-8 encoder, even on a writable filesystem.
         SubmitReviewInputData unencodable = new SubmitReviewInputData("MAT137Y1", "Fall 2026", 1, 2, 3, "\uD800");
-        assertThrows(DataAccessException.class, () -> repository.save(unencodable));
+        assertThrows(DataAccessException.class, () -> repository.saveIfUnique(withProfile(unencodable, "Alice")));
         assertArrayEquals(original, Files.readAllBytes(path));
         try (Stream<Path> children = Files.list(directory)) {
             assertFalse(children.anyMatch(child -> child.toString().endsWith(".tmp")));
         }
         assertTrue(new JsonReviewRepository(path).findByCourseCode("MAT137Y1").isEmpty());
-        repository.save(new SubmitReviewInputData("MAT137Y1", "Fall 2026", 1, 2, 3, "Retry"));
+        repository.saveIfUnique(new SubmitReviewInputData("MAT137Y1", "Fall 2026", 1, 2, 3, "Retry", "Alice"));
         assertEquals(1, repository.findByCourseCode("MAT137Y1").size());
         assertEquals(1, repository.findByCourseCode("CSC207H1").size());
     }
@@ -150,7 +154,8 @@ class JsonReviewRepositoryTest {
             for (int index = 0; index < 12; index++) {
                 String comment = "Review " + index;
                 saves.add(() -> {
-                    new JsonReviewRepository(path).save(new SubmitReviewInputData("CSC207H1", "Fall 2026", 1, 2, 3, comment));
+                    new JsonReviewRepository(path).saveIfUnique(new SubmitReviewInputData(
+                            "CSC207H1", "Fall 2026", 1, 2, 3, comment, "profile-" + comment));
                     return null;
                 });
             }
@@ -166,13 +171,85 @@ class JsonReviewRepositoryTest {
         }
     }
 
+    @Test
+    void profileCourseTermUniquenessIsAtomicAndNormalized() throws Exception {
+        Path path = directory.resolve("unique.json");
+        JsonReviewRepository repository = new JsonReviewRepository(path);
+        assertEquals(ReviewSubmissionRepository.SaveResult.SAVED, repository.saveIfUnique(
+                new SubmitReviewInputData("csc207h1", " Fall   2026 ", 5, 3, 4, "", "Alice")));
+        assertEquals(ReviewSubmissionRepository.SaveResult.DUPLICATE, repository.saveIfUnique(
+                new SubmitReviewInputData(" CSC207H1 ", "fall 2026", 1, 1, 1, "duplicate", "Alice")));
+        assertEquals(ReviewSubmissionRepository.SaveResult.SAVED, repository.saveIfUnique(
+                new SubmitReviewInputData("CSC207H1", "Fall 2026", 1, 1, 1, "", "Bob")));
+        assertEquals(ReviewSubmissionRepository.SaveResult.SAVED, repository.saveIfUnique(
+                new SubmitReviewInputData("CSC207H1", "Winter 2027", 1, 1, 1, "", "Alice")));
+        assertEquals(3, repository.findByCourseCode("CSC207H1").size());
+        ExecutorService pool = Executors.newFixedThreadPool(6);
+        try {
+            List<Callable<ReviewSubmissionRepository.SaveResult>> saves = new ArrayList<>();
+            for (int index = 0; index < 12; index++) {
+                saves.add(() -> new JsonReviewRepository(path).saveIfUnique(
+                        new SubmitReviewInputData("MAT137Y1", " Winter 2028 ", 2, 2, 2, "", "Carol")));
+            }
+            long accepted = pool.invokeAll(saves).stream().mapToLong(future -> {
+                try {
+                    return future.get() == ReviewSubmissionRepository.SaveResult.SAVED ? 1 : 0;
+                } catch (Exception exception) {
+                    throw new AssertionError(exception);
+                }
+            }).sum();
+            assertEquals(1, accepted);
+            assertEquals(1, repository.findByCourseCode("MAT137Y1").size());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void schemaVersionOneMigratesWithoutAttributingLegacyReviews() throws Exception {
+        Path path = directory.resolve("legacy.json");
+        Files.writeString(path, "{\"schemaVersion\":1,\"reviews\":[" + ROW + "]}");
+        JsonReviewRepository repository = new JsonReviewRepository(path);
+        assertEquals(1, repository.findByCourseCode("CSC207H1").size());
+        assertEquals(ReviewSubmissionRepository.SaveResult.SAVED, repository.saveIfUnique(
+                new SubmitReviewInputData("CSC207H1", "Fall 2026", 2, 2, 2, "new", "Alice")));
+        JsonObject document = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+        assertEquals(2, document.get("schemaVersion").getAsInt());
+        assertEquals("", document.getAsJsonArray("reviews").get(0).getAsJsonObject().get("profileId").getAsString());
+        assertEquals("Alice", document.getAsJsonArray("reviews").get(1).getAsJsonObject().get("profileId").getAsString());
+        assertEquals(2, repository.findByCourseCode("CSC207H1").size());
+    }
+
+    @Test
+    void schemaVersionOneReadsWhenReviewsPrecedeTheRootVersion() throws Exception {
+        Path path = directory.resolve("legacy-reordered.json");
+        Files.writeString(path, "{\"reviews\":[" + ROW + "],\"schemaVersion\":1}");
+        JsonReviewRepository repository = new JsonReviewRepository(path);
+
+        assertEquals(1, repository.findByCourseCode("CSC207H1").size());
+        assertEquals(ReviewSubmissionRepository.SaveResult.SAVED, repository.saveIfUnique(
+                new SubmitReviewInputData("CSC207H1", "Fall 2026", 2, 2, 2, "new", "Alice")));
+        JsonObject migrated = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+        assertEquals(2, migrated.get("schemaVersion").getAsInt());
+        assertEquals("", migrated.getAsJsonArray("reviews").get(0).getAsJsonObject().get("profileId").getAsString());
+    }
+
+    @Test
+    void eachSchemaVersionRequiresItsExactReviewFields() throws Exception {
+        String v1WithProfile = ROW.replace("\"comment\":\"\"", "\"comment\":\"\",\"profileId\":\"Alice\"");
+        assertRejected("{\"schemaVersion\":1,\"reviews\":[" + v1WithProfile + "]}");
+        String v1WithProfileReplacingComment = ROW.replace("\"comment\":\"\"", "\"profileId\":\"Alice\"");
+        assertRejected("{\"schemaVersion\":1,\"reviews\":[" + v1WithProfileReplacingComment + "]}");
+        assertRejected("{\"schemaVersion\":2,\"reviews\":[" + ROW + "]}");
+    }
+
     private void assertRejected(String document) throws Exception {
         Path path = directory.resolve("reviews.json");
         Files.writeString(path, document);
         byte[] original = Files.readAllBytes(path);
         JsonReviewRepository repository = new JsonReviewRepository(path);
         assertThrows(DataAccessException.class, () -> repository.findByCourseCode("CSC207H1"));
-        assertThrows(DataAccessException.class, () -> repository.save(FIRST));
+        assertThrows(DataAccessException.class, () -> repository.saveIfUnique(withProfile(FIRST, "Alice")));
         assertArrayEquals(original, Files.readAllBytes(path));
     }
 
@@ -180,6 +257,11 @@ class JsonReviewRepositoryTest {
         assertEquals(enjoyment, review.enjoyment);
         assertEquals(difficulty, review.difficulty);
         assertEquals(workload, review.workload);
+    }
+
+    private static SubmitReviewInputData withProfile(SubmitReviewInputData review, String profileId) {
+        return new SubmitReviewInputData(review.courseCode, review.term, review.enjoyment, review.difficulty,
+                review.workload, review.comment, profileId);
     }
 
     private static void assertRow(JsonObject row, String code, String term, String comment, int enjoyment, int difficulty, int workload) {

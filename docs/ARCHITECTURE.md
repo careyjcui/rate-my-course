@@ -40,13 +40,20 @@ validates the entire version-1 document and atomically replaces it after a mutat
 multiple application processes or sync services are outside that guarantee. This integration does not change its schema,
 locking guarantees, or error behavior. Default runtime files and temporary siblings are ignored by Git.
 
-### Demo identity limitation
+### Shared demo profiles
 
-There is no shared profile-selection mechanism on main. The existing architecture notes record the blueprint's demo-profile
-requirement but supply no canonical ID. The provisional default is therefore `demo-profile`, with `-Dprofile.id=Alice` selecting
-another UC4 profile at launch. Normalization and case-sensitive separation remain the existing entity's rules. The profile is
-visible on the saved-course card. No project-wide selector or authentication was introduced. UC2 still has no author ID;
-coordinate a shared selector, review schema migration, and review uniqueness with Carey before changing that contract.
+`ActiveProfile` is the single local demo identity assembled by `AppBuilder` and displayed in the shared toolbar. It starts at
+`-Dprofile.id` when configured, otherwise `demo-profile`. The editable selector can choose an existing name or create one by
+typing a name and clicking **Use profile**. Names are stripped and remain case-sensitive. This is a local demo choice, not authentication. UC2 snapshots the
+author before background submission. UC4 scopes every operation to the same active profile, clears the old list on a switch,
+ignores stale results and reloads. UC3 continues aggregating reviews across all profiles, including unattributed legacy rows.
+
+Review JSON schema version 2 stores `profileId` on each review. Version 1 documents remain unchanged on read and migrate only
+on the next accepted write; migration preserves their rows with an empty author ID. Those ratings remain in UC3 statistics and
+are never attributed to an active profile. Version 2 files require an author field, where an empty value means legacy data.
+Malformed and unsupported files fail without being replaced. Accepted writes retain the atomic file replacement and locking
+behavior. A profile can save only one review for a normalized course and term; the repository checks and appends under the same
+lock. Duplicate attempts return a structured outcome and do not enter UC3 data.
 
 ### UC4 runtime UML
 
@@ -94,9 +101,11 @@ sequenceDiagram
 
 `AppBuilder.configured()` constructs one `JsonReviewRepository` for the selected catalog, including offline demo mode. It injects that object into `SubmitReviewInteractor` as `ReviewSubmissionRepository` and into `CompareCoursesInteractor` as `ReviewRepository`. UC2 validates the form, checks the catalog, and confirms submission only after the repository saves it. UC3 reads the three ratings through its existing `Review` entity and computes counts and means. Its presenter formats them for display. The interactors, entities, and Swing panels have no file or JSON dependencies.
 
+`ActiveProfile` is the single observable local demo identity assembled by `AppBuilder` and shown in the shared `ViewManager` toolbar. Its initial value is `-Dprofile.id` when configured, otherwise `demo-profile`. The editable selector can select an existing name or create one by typing a name and clicking **Use profile**. It is a local demo choice only; it does not authenticate a person. UC2 and UC4 snapshot the profile ID on the event-dispatch thread before starting background work. UC4 ignores results belonging to a profile that is no longer active, clears the previous list, and reloads after switching. UC3 continues reading every review regardless of author.
+
 ### File format and failure behavior
 
-The default file is `reviews.json` in the application's working directory. The JVM property `reviews.path` selects a different file. Reads of a missing file return zero reviews. The first save creates any missing parent directories and the file. A valid empty file contains `{"schemaVersion":1,"reviews":[]}`. A zero-byte or whitespace-only file is a storage error because it can also be a truncated write.
+The default file is `reviews.json` in the application's working directory. The JVM property `reviews.path` selects a different file. Reads of a missing file return zero reviews. The first save creates any missing parent directories and the file. A valid empty file contains `{"schemaVersion":2,"reviews":[]}`. A zero-byte or whitespace-only file is a storage error because it can also be a truncated write.
 
 A version 1 file with one submission looks like this.
 
@@ -110,15 +119,18 @@ A version 1 file with one submission looks like this.
       "enjoyment": 5,
       "difficulty": 2,
       "workload": 1,
-      "comment": "The labs helped me understand the lectures."
+      "comment": "The labs helped me understand the lectures.",
+      "profileId": "Alice"
     }
   ]
 }
 ```
 
-Each save appends one submission in order. Course codes are stripped and uppercased with `Locale.ROOT`. The three ratings are integers from 1 to 5. The repository preserves the term and comment supplied by UC2, including an empty optional comment. The catalog mode selects the source of course metadata. Only student submissions populate the review file.
+Version 1 rows remain readable without a `profileId`; they become explicitly unattributed entries (`profileId: ""`) only when a later successful write migrates the whole file to version 2. Reading alone does not rewrite the file. Legacy ratings remain part of UC3 totals. They are never assigned to the current profile and do not block a known author's unique review. Version 2 requires `profileId` on every row; an empty string means legacy/unattributed.
 
-The DAO uses the project's existing Gson library and the strict UTF-8, versioned JSON convention from Lucas's saved-course DAO. Before appending, it validates the entire file, including required fields, types, duplicate keys, and schema version. It writes a temporary sibling and atomically replaces the destination. A stable sibling lock file (by default `reviews.json.lock`) serializes application writers across processes. Readers see complete documents. An unsupported atomic move, invalid document, or I/O failure raises `DataAccessException`. UC2 reports a failed save and retains the form. UC3 displays **Unavailable** for a failed read. A damaged file can be inspected or restored from a known good copy.
+Each accepted save appends one submission in order. Course codes are stripped and uppercased with `Locale.ROOT`. Terms are trimmed, internal whitespace is collapsed, and comparison uses lowercase `Locale.ROOT`; the normalized term is stored. One author may submit only once per normalized course and term. Different authors and different terms remain allowed. Duplicate-check and append occur in the same locked repository operation. The three ratings are integers from 1 to 5. Comments may be empty. The catalog mode selects the source of course metadata. Only student submissions populate the review file.
+
+The DAO uses the project's existing Gson library and the strict UTF-8, versioned JSON convention from the saved-course DAO. Before appending, it validates the entire file, including required fields, types, duplicate keys, and supported schema versions 1 and 2. Unsupported or malformed files are never replaced. It writes a temporary sibling and atomically replaces the destination. A stable sibling lock file (by default `reviews.json.lock`) and JVM lock serialize application writers across processes and threads. Readers see complete documents. An unsupported atomic move, invalid document, or I/O failure raises `DataAccessException`. UC2 reports a failed save and retains the form. UC3 displays **Unavailable** for a failed read.
 
 ### Refresh after submission
 
@@ -128,7 +140,7 @@ The panel clears both old columns while loading. A catalog or worker failure rep
 
 ### Demo profiles and uniqueness
 
-The project blueprint calls for a shared demo-profile selector and one review per profile, course, and term. The merged UC2 form and `SubmitReviewInputData` supply no author identity. Version 1 therefore stores submissions without an author and accepts multiple reviews for the same course and term. Per-profile duplicate checks require a real profile selection and a decision about how to handle existing unattributed reviews.
+The review submission repository now returns a structured `SAVED` or `DUPLICATE` result from its atomic `saveIfUnique` operation. The interactor forwards duplicate status through `SubmitReviewOutputData`; the presenter displays a clear message and UC3 receives no extra row. `ReviewRepository` and the rating-only `Review` entity are unchanged, so UC3 aggregation remains across all profiles.
 
 ## Initial audit
 
@@ -345,13 +357,13 @@ sequenceDiagram
 | Owner | Files and responsibility | Next integration step |
 |---|---|---|
 | **Savir · UC1** | `usecase/search`, `interfaceadapter/search`, `view/CourseBrowser.java` and search tests | Search, filtering, paging, retry and inspection run in the first card. If the group wants actions on a selected row, pass its course code to the destination feature's controller and coordinate navigation through the shared model. |
-| **Carey · UC2** | `usecase/submitreview`, `interfaceadapter/submitreview`, `view/SubmitReviewView.java` and submission tests | Coordinate author identity and duplicate handling when the team introduces the shared profile selector. |
+| **Carey · UC2** | `usecase/submitreview`, `interfaceadapter/submitreview`, `view/SubmitReviewView.java` and submission tests | Shared demo profile identity, review author storage and per-profile uniqueness are integrated. |
 | **Jimmy · UC3** | `usecase/compare`, `interfaceadapter/compare`, `view/CompareCoursesView.java`, `console`, comparison tests | The Swing workflow tests exercise refreshed counts, averages, and failure states after a submission. |
 | **Lucas · UC4** | `entity/SavedCourseList`, `usecase/savedcourses`, `interfaceadapter/savedcourses`, `view/SavedCoursesView`, repositories and tests | Integrated with the shared shell and UC1 selected-code action. Coordinate future shared identity with UC2. |
 | **Shared · coordinate with affected owners** | `app`, `ViewManagerModel`, `view/ViewManager`, `entity`, `usecase/gateway`, `dataaccess` and the architecture guide | Add one `Screen` value and one `views.addView(...)` call per finished screen. Give each engine only the gateway operations that it consumes. |
 
 **Decisions for the group.** Confirm UC1's Save button and provisional demo-profile name against the original blueprint.
-Agree on a shared profile selector and UC2 author migration. UC4's JSON location is configurable; the default is `saved-courses.json`.
+UC4's JSON location is configurable; the default is `saved-courses.json`. The shared profile selector uses the UC4 saved-course JSON format unchanged.
 
 ## Verification
 

@@ -8,6 +8,9 @@ import java.util.List;
 public final class SavedCoursesViewModel {
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
     private volatile State state = new State(List.of(), "Open Saved courses to load your list.", "", "");
+    private volatile String activeProfile = "demo-profile";
+    private volatile boolean profileSwitchPending;
+    private volatile boolean profileBound;
 
     public State getState() {
         return state;
@@ -27,17 +30,46 @@ public final class SavedCoursesViewModel {
         changes.firePropertyChange("state", previous, next);
     }
 
+    public String getActiveProfile() {
+        return activeProfile;
+    }
+
+    public void setActiveProfile(String profileId) {
+        activeProfile = profileId;
+        profileBound = true;
+        profileSwitchPending = true;
+        show(new State(List.of(), "Loading saved courses for " + profileId + "...", "", "", profileId));
+    }
+
+    public boolean isProfileSwitchPending() {
+        return profileSwitchPending;
+    }
+
+    public boolean isProfileBound() {
+        return profileBound;
+    }
+
+    public void profileLoaded() {
+        profileSwitchPending = false;
+    }
+
     public static final class State {
         public final List<Row> courses;
         public final String message;
         public final String error;
         public final String notice;
+        public final String profileId;
 
         State(List<Row> courses, String message, String error, String notice) {
+            this(courses, message, error, notice, "demo-profile");
+        }
+
+        State(List<Row> courses, String message, String error, String notice, String profileId) {
             this.courses = List.copyOf(courses);
             this.message = message;
             this.error = error;
             this.notice = notice;
+            this.profileId = profileId;
         }
     }
 

@@ -87,12 +87,14 @@ public final class SubmitReviewView extends JPanel {
         String difficultyValue = selected(difficulty);
         String workloadValue = selected(workload);
         String commentValue = comment.getText();
+        String authorId = controller.getActiveProfileId();
         submit.setEnabled(false);
         controller.submissionStarted();
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() {
-                controller.submit(code, selectedTerm, enjoymentValue, difficultyValue, workloadValue, commentValue);
+                controller.submit(code, selectedTerm, enjoymentValue, difficultyValue, workloadValue, commentValue,
+                        authorId);
                 return null;
             }
 
