@@ -18,7 +18,7 @@ python scripts/demo.py generate
 python scripts/demo.py launch
 ```
 
-The demo includes 15,585 synthetic reviews and uses the live course catalogue. The project supplies the Maven Wrapper for Windows, macOS and Linux. [Demo data, course list and verification](docs/DEMO_REVIEWS.md)
+The demo includes 15,585 native author-aware synthetic reviews. Review and saved-course files live in `.demo-data/2026-27/` and survive Maven clean. The repository includes the Maven Wrapper. The default launch uses the live catalogue. After the first online launch, `python scripts/demo.py launch --offline` selects the pinned 6,497-course catalogue. [Demo data, course list and verification](docs/DEMO_REVIEWS.md)
 
 ### Saved courses (UC4)
 

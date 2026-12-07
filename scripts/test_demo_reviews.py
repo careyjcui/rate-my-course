@@ -1,5 +1,8 @@
 """Offline regression checks for demo storage isolation and catalogue integrity."""
 import json
+import csv
+import gzip
+from types import SimpleNamespace
 import subprocess
 import sys
 import tempfile
@@ -9,6 +12,7 @@ from unittest.mock import patch
 
 import demo
 from demo_catalogue import API, CACHE_KIND, fetch, inventory
+from demo_reviews import summarize
 
 
 def record(code, faculties=("artsci",)):
@@ -115,6 +119,56 @@ class GeneratorTest(unittest.TestCase):
         self.assertTrue(expected.issubset(report["showcaseAverages"]))
         self.assertEqual("e04a1d091a44a596c2510ced6e370c287b93861efbdb03a1879ec82ebbdce461",
                          report["files"]["synthetic-reviews.json"]["sha256"])
+
+    def test_native_rows_match_the_entire_reference_dataset(self):
+        dest = self.folder / "native"
+        with patch.object(demo, "DATA", dest), patch.object(sys, "argv", ["demo.py", "generate"]):
+            demo.main()
+        source = json.loads((dest / "synthetic-reviews.json").read_bytes())["reviews"]
+        document = json.loads((dest / "reviews.json").read_bytes())
+        self.assertEqual({"schemaVersion", "reviews"}, set(document))
+        self.assertEqual(2, document["schemaVersion"])
+        self.assertEqual([dict(r, term=r["term"].lower()) for r in source], document["reviews"])
+        profiles = {row["profileId"] for row in document["reviews"]}
+        self.assertEqual(240, len(profiles))
+        self.assertNotIn("demo-profile", profiles)
+
+    def test_normalized_keys_detect_equivalent_submissions(self):
+        row = dict(profileId="demo-reviewer-001", courseCode="CSC207H1", term="Fall 2026",
+                   enjoyment=1, difficulty=3, workload=5, comment="")
+        alias = dict(row, profileId=" demo-reviewer-001 ", courseCode=" cSc207H1 ", term=" FALL  \t2026 ")
+        with self.assertRaisesRegex(ValueError, "Duplicate review"):
+            summarize([row, alias], {"CSC207H1": {"artsci"}}, {}, set(), SimpleNamespace(reviewers=2))
+
+    def test_launcher_recognizes_interactive_appends_and_refuses_unrelated_storage(self):
+        dest = self.folder / "demo"
+        self.generate(dest, "--repository-v2")
+        native = dest / "reviews.json"
+        doc = json.loads(native.read_bytes())
+        doc["reviews"].append(dict(doc["reviews"][0], profileId="demo-profile"))
+        native.write_text(json.dumps(doc), encoding="utf-8")
+        with patch.object(demo, "DATA", dest), patch("demo.subprocess.run") as run:
+            demo.launch(offline=True)
+            command = run.call_args.args[0]
+            self.assertIn("-Dcatalogue.path=scripts/fixtures/catalogue-2026-27.tsv", command)
+            self.assertIn("-Dreviews.synthetic=true", command)
+            self.assertIn("-Dprofile.id=demo-profile", command)
+            run.reset_mock()
+            native.write_text('{"schemaVersion":2,"reviews":[]}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "seeded reviews"):
+                demo.launch()
+            run.assert_not_called()
+
+    def test_full_offline_catalogue_matches_pinned_inventory(self):
+        with gzip.open(demo.SNAPSHOT, "rt", encoding="utf-8") as file:
+            expected = inventory(json.load(file))[0]
+        with demo.SNAPSHOT.with_suffix("").with_suffix(".tsv").open(encoding="utf-8", newline="") as file:
+            tsv = csv.DictReader(file, delimiter="\t", quoting=csv.QUOTE_NONE)
+            self.assertEqual(["code", "name", "faculty", "credits", "source_url"], tsv.fieldnames)
+            rows = list(tsv)
+        self.assertEqual(len(expected), len(rows))
+        self.assertEqual(set(expected), {r["code"] for r in rows})
+        self.assertTrue(all(row["name"] and row["faculty"] and row["source_url"] for row in rows))
 
     def test_modified_demo_and_unrelated_storage_survive_replacement(self):
         dest = self.folder / "demo"

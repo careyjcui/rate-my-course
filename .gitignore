@@ -48,3 +48,6 @@ reviews.json.lock
 .reviews-*.tmp
 
 /scripts/__pycache__/
+
+# Local synthetic presentation data survives Maven clean.
+/.demo-data/

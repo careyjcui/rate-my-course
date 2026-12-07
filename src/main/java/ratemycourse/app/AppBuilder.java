@@ -73,10 +73,11 @@ public final class AppBuilder {
     public static AppBuilder configured() {
         boolean synthetic = Boolean.getBoolean("reviews.synthetic");
         String reviewLabel = synthetic ? SYNTHETIC_REVIEWS : "Locally saved reviews";
-        String defaultPath = synthetic ? "target/demo-data/reviews.json" : "reviews.json";
+        String defaultPath = synthetic ? ".demo-data/2026-27/reviews.json" : "reviews.json";
         JsonReviewRepository reviewRepository = new JsonReviewRepository(Path.of(System.getProperty("reviews.path", defaultPath)));
+        String defaultSaved = synthetic ? ".demo-data/2026-27/saved-courses.json" : "saved-courses.json";
         JsonSavedCourseRepository savedRepository = new JsonSavedCourseRepository(
-                Path.of(System.getProperty("savedcourses.path", "saved-courses.json")));
+                Path.of(System.getProperty("savedcourses.path", defaultSaved)));
         String profile = System.getProperty("profile.id", "demo-profile");
         String path = System.getProperty("catalogue.path");
         if (path != null || "demo".equals(System.getProperty("catalogue.mode"))) {

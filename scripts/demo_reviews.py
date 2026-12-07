@@ -12,12 +12,14 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from demo_catalogue import API, CODE, catalogue, inventory, require
-from demo_review_export import v1_document
+from demo_review_export import review_key, v1_document, v2_document
 
 ROOT = Path(__file__).resolve().parents[1]
 KIND = "Synthetic demonstration reviews"
 SOURCE = "synthetic-reviews.json"
-PREVIEW = "reviews.json"
+REPOSITORY_FILE = "reviews.json"
+DEMO_ROOT = ROOT / ".demo-data"
+PRESENTATION = Path(".demo-data/2026-27")
 REPORT = "report.json"
 INTERACTIVE_PROFILE = "demo-profile"
 FIELDS = ("enjoyment", "difficulty", "workload")
@@ -92,14 +94,15 @@ def generate(courses, fixed, promoted, args):
 
 def summarize(rows, courses, tiers, majors, args):
     allowed_profiles = {f"demo-reviewer-{i:03d}" for i in range(1, args.reviewers + 1)}
+    allowed_terms = {term.lower() for term in TERMS}
     counts, reviewers, keys = Counter(), set(), set()
     totals = defaultdict(Counter)
     ratings = {field: Counter() for field in FIELDS}
     for row in rows:
-        code, profile, term = (row[k] for k in ("courseCode", "profileId", "term"))
+        profile, code, term = key = review_key(row)
         require(code in courses and CODE.fullmatch(code), f"Unknown or invalid course {code}")
-        require(profile in allowed_profiles and term in TERMS, "Invalid fictional identity or term")
-        key = profile, code, term
+        require(profile != INTERACTIVE_PROFILE and profile in allowed_profiles and term in allowed_terms,
+                "Invalid fictional identity or term")
         require(key not in keys, f"Duplicate review {key}")
         keys.add(key)
         reviewers.add(profile)
@@ -149,7 +152,7 @@ def check_destination(output, replace):
     report = read_json(output / REPORT)
     require(report.get("kind") == KIND, "Missing synthetic dataset marker")
     files = report["files"]
-    require(set(files) in ({SOURCE}, {SOURCE, PREVIEW}), "Unexpected generated files")
+    require(set(files) in ({SOURCE}, {SOURCE, REPOSITORY_FILE}), "Unexpected generated files")
     require({p.name for p in output.iterdir()} == set(files) | {REPORT},
             "Directory contains additional files (possibly interactive work). Choose a fresh --output directory.")
     for name, expected in files.items():
@@ -164,8 +167,8 @@ def build(args):
     require(not args.output.is_symlink(), "Choose a dedicated output directory, not a symlink")
     output, cache = args.output.resolve(), args.cache.resolve()
     for path in (output, cache):
-        require(path != ROOT and (not path.is_relative_to(ROOT) or path.is_relative_to(ROOT / "target")),
-                "Inside the checkout, use an ignored path under target/")
+        require(not path.is_relative_to(ROOT) or any(parent in path.parents for parent in (DEMO_ROOT, ROOT / "target")),
+                "Inside the checkout, choose an ignored location beneath .demo-data/ or target/")
     require(output != ROOT / "target" and output != cache and not cache.is_relative_to(output),
             "Keep the dataset directory separate from the cache")
     require(cache.name.lower() not in ("reviews.json", "saved-courses.json") and not args.cache.is_symlink(),
@@ -188,8 +191,13 @@ def build(args):
         write_json(staged / SOURCE, {"kind": KIND, "reviews": rows})
         source = read_json(staged / SOURCE)["reviews"]
         summary = summarize(source, courses, tiers, fixed | promoted, args)
-        if args.preview_v1:
-            write_json(staged / PREVIEW, v1_document(source))
+        schema = None
+        if args.repository_v2:
+            schema = 2
+            write_json(staged / REPOSITORY_FILE, v2_document(source))
+        elif args.preview_v1:
+            schema = 1
+            write_json(staged / REPOSITORY_FILE, v1_document(source))
         meta = snapshot["metadata"]
         report = {"kind": KIND, "catalogueApi": API, "catalogueSnapshot": meta["generated_utc"],
                   "catalogueRecords": meta["courses"], "facultyCounts": meta["coverage"],
@@ -198,8 +206,7 @@ def build(args):
                   "excludedReason": "Application code pattern: [A-Z]{2,5}[0-9]{3}[A-Z][0-9]?",
                   "seed": args.seed, "typicalCounts": args.typical_counts, "commonCounts": args.common_counts,
                   "showcaseCount": args.major_count, "interactiveProfileReserved": INTERACTIVE_PROFILE,
-                  "schemaStatus": "Author-bearing generator source. Native shared-profile export pending the merged schema.",
-                  "v1Preview": args.preview_v1, **summary, "files": {p.name: digest(p) for p in sorted(staged.iterdir())}}
+                  "repositorySchemaVersion": schema, "v1Preview": args.preview_v1, **summary, "files": {p.name: digest(p) for p in sorted(staged.iterdir())}}
         with (staged / REPORT).open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(json.dumps(report, indent=2) + "\n")
         # Serialize concurrent publishers. Leave a complete prior dataset archived after explicit replacement.
@@ -231,13 +238,15 @@ def build(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=207)
-    parser.add_argument("--output", type=Path, default=ROOT / "target/demo-data", help="Dedicated output directory")
+    parser.add_argument("--output", type=Path, default=DEMO_ROOT / "generated", help="Dedicated output directory")
     catalogue_input = parser.add_mutually_exclusive_group()
-    catalogue_input.add_argument("--cache", type=Path, default=ROOT / "target/demo-cache/catalogue.json")
+    catalogue_input.add_argument("--cache", type=Path, default=DEMO_ROOT / "cache/catalogue.json")
     catalogue_input.add_argument("--snapshot", type=Path, help="Read an immutable JSON or .json.gz snapshot offline")
     parser.add_argument("--refresh-cache", action="store_true")
     parser.add_argument("--replace-demo", action="store_true", help="Archive and replace a pristine generated directory")
-    parser.add_argument("--preview-v1", action="store_true", help="Also export the current app's v1 format with tagged comments")
+    export = parser.add_mutually_exclusive_group()
+    export.add_argument("--repository-v2", action="store_true", help="Write the application repository with native author IDs")
+    export.add_argument("--preview-v1", action="store_true", help="Also export the current app's v1 format with tagged comments")
     parser.add_argument("--showcase", type=Path, default=Path(__file__).with_name("demo_showcase.txt"))
     parser.add_argument("--typical-counts", type=int, nargs=2, default=(1, 3), metavar=("MIN", "MAX"))
     parser.add_argument("--common-counts", type=int, nargs=2, default=(4, 7), metavar=("MIN", "MAX"))

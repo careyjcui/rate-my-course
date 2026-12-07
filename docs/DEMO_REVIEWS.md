@@ -11,44 +11,57 @@ python scripts/demo.py generate
 python scripts/demo.py launch
 ```
 
-Generation uses seed 207 and the checked-in, read-only course inventory from the full November 23, 2026 API snapshot. It runs offline and writes the author-bearing source, application preview and report to `target/demo-2026-27/`. Subsequent launches reuse that directory, including interactive submissions. To start a new session, choose its output location explicitly with the underlying generator.
+Generation uses seed 207 and the checked-in, read-only course inventory from the full November 23, 2026 API snapshot. It runs offline and writes the canonical source, native v2 review repository and report to `.demo-data/2026-27/`. Subsequent launches reuse that directory, including interactive submissions. This directory is Git-ignored and persists across Maven clean operations. Launch verifies the original synthetic rows before opening storage. A second generation into the same directory requires explicit replacement. A directory with interactive changes is protected even from that replacement.
 
-Launch requires a JDK 11 installation. The repository's Apache Maven Wrapper selects the Windows or POSIX launcher and obtains Maven 3.9.9. The first build needs internet access for Maven and its dependencies. The Swing app browses the **live UofT catalogue**. Its window title and UC3 review source both display **Synthetic demonstration reviews**. The launcher directs review and saved-course writes into the presentation directory and selects the reserved `demo-profile` ID. [Apache Maven Wrapper](https://maven.apache.org/tools/wrapper/index.html)
+Launch requires JDK 11 on PATH or via JAVA_HOME. A separate Maven installation is optional. The repository's Apache Maven Wrapper selects the Windows or POSIX launcher and obtains Maven 3.9.9. The first build needs internet access for Maven and its dependencies. The Swing app browses the **live UofT catalogue**. Its window title and UC3 review source both display **Synthetic demonstration reviews**. The launcher directs review and saved-course writes into the presentation directory and selects the reserved `demo-profile` ID. [Apache Maven Wrapper](https://maven.apache.org/tools/wrapper/index.html)
 
 Compare **CSC207H1** and **PSY100H1**. Both start with ten reviews. Submit **5** for enjoyment, **2** for difficulty and **1** for workload on CSC207H1 for Fall 2026. The count becomes **11** and the averages become **3.91**, **4.27** and **2.09**. Restart with the same launch command to see the saved result.
+
+To demonstrate duplicate handling, try again as `demo-profile` with a differently capitalized course code and extra spaces in the same term. The app reports the duplicate. Select a second profile with **Use profile**, then submit **3 / 4 / 3** for that course and term. On returning to comparison, CSC207H1 refreshes to **12** reviews with **3.83 / 4.25 / 2.17**. PSY100H1 stays at **10** with **4.70 / 2.00 / 1.80**.
+
+### Offline presentation
+
+If Render is unavailable, reopen the same session with the full pinned catalogue.
+
+```sh
+python scripts/demo.py launch --offline
+```
+
+Run the normal launch once while online to cache Maven, its build plugins and dependencies. Offline launch uses Maven offline mode and the existing TSV catalogue adapter. The fallback contains all 6,497 codes, course titles, primary faculties, available credit values and primary calendar links from the same API snapshot as the generator. The comparison header displays the local TSV catalogue source and the synthetic review indicator. Live API updates are available with the regular launch command.
 
 ## Generator inputs and storage
 
 The pinned, 19,651-byte gzip file contains course codes, faculty memberships and catalogue metadata. The seed, showcase configuration and this input reproduce the presentation even after the API advances. For a new catalogue, the lower-level command below downloads the complete live listing (or reuses its validated local cache). It writes to a separate output directory.
 
 ```sh
-python scripts/demo_reviews.py --seed 207 --preview-v1 --output target/demo-latest
+python scripts/demo_reviews.py --seed 207 --repository-v2 --output .demo-data/latest
 ```
 
-The downloader retrieves up to 100 courses per page, checks page lengths and faculty totals, and retries transient failures and Render cold starts. Cross-listed courses receive one set of reviews. Runtime review files and the live cache stay under Git-ignored `target/`.
+The downloader retrieves up to 100 courses per page, checks page lengths and faculty totals, and retries transient failures and Render cold starts. Cross-listed courses receive one set of reviews. The default live cache and presentation files are in the ignored `.demo-data/` directory.
 
-## Author-aware schema handoff
+## Native review storage
 
-`synthetic-reviews.json` is the generator source. Every row contains an explicit `profileId`, course code, term, three integer ratings and an optional comment. Validation checks uniqueness of (profile, course, term). The generated reviewer namespace consists exclusively of `demo-reviewer-NNN` IDs.
+`reviews.json` follows the strict v2 format merged in PR #13. Its two top-level fields are the integer `schemaVersion` (2) and the `reviews` array. Every row has string fields `profileId`, `courseCode`, `term` and `comment`, plus integer `enjoyment`, `difficulty` and `workload` ratings. A missing fictional comment is stored as an empty string. The app uses the native profile field for duplicate detection.
 
-`scripts/demo_review_export.py` owns v1 serialization. The v1 preview in `reviews.json` preserves each synthetic ID in a tagged comment using the fields accepted by the current repository. After Carey's schema merges, add its exporter there, map the canonical `profileId` directly to the real repository author field, and select that exporter in the team command. Verify the new repository can read, save and reopen every author ID and rejects a second submission for the same profile, course and term. Native author lookup and interactive duplicate enforcement remain pending that merge. The redesigned GUI can continue displaying `CompareCoursesViewModel.reviewSource`.
+For the generator's ASCII inputs, the exporter strips profile IDs while preserving case, strips and uppercases course codes, and strips, collapses whitespace and lowercases terms. The generator checks uniqueness on that normalized triple. The canonical file retains the original term spelling and every original comment and reviewer ID. The 240 generated IDs run from `demo-reviewer-001` through `demo-reviewer-240`. `demo-profile` is reserved for the live walkthrough. [Merged repository implementation](../src/main/java/ratemycourse/dataaccess/JsonReviewRepository.java) · [Repository tests](../src/test/java/ratemycourse/dataaccess/JsonReviewRepositoryTest.java)
 
 | Option | Effect |
 |---|---|
 | `--output DIRECTORY` | Choose a separate generated dataset directory. A new location preserves earlier interactive sessions. |
 | `--snapshot PATH` | Read a fixed catalogue input (.json or .json.gz) offline. |
-| `--cache PATH` | Read or create a validated catalogue snapshot. The default is `target/demo-cache/catalogue.json`. |
+| `--cache PATH` | Read or create a validated catalogue snapshot. The default is `.demo-data/cache/catalogue.json`. |
 | `--refresh-cache` | Fetch a fresh snapshot before generation. |
+| `--repository-v2` | Emit the native author-aware repository alongside the canonical source. |
 | `--seed INTEGER` | The same seed, inputs and Python version reproduce the same review files. The reference run used Python 3.14. |
 | `--typical-counts MIN MAX`, `--common-counts MIN MAX`, `--major-count N` | Set counts in the three tiers. Defaults are 1–3, 4–7 and 10. |
 | `--showcase FILE` | Supply whitespace-separated course codes, with optional `#` line comments. A `+` prefix promotes a course while retaining its original seeded reviews up to the target count. The report lists missing codes. |
 | `--reviewers N` | Set the size of the fictional reviewer pool. Each course samples distinct reviewers. |
 | `--replace-demo` | Explicitly archive and replace a pristine generated directory. Changes to review bytes or unexpected files cause a refusal. |
 
-The report and cache are local runtime files under Git-ignored `target/`. Maven's `clean` removes this directory, including interactive demo submissions. To keep a presentation session across clean builds, generate to a dedicated directory outside the checkout and use the app's `reviews.path` and `savedcourses.path` properties for that directory. To try a different seed while preserving the prepared demo, run the following.
+To try a different seed while preserving the prepared presentation, choose a fresh output directory.
 
-```powershell
-python -B scripts/demo_reviews.py --preview-v1 --seed 208 --output target/demo-alternate
+```sh
+python scripts/demo_reviews.py --repository-v2 --seed 208 --snapshot scripts/fixtures/catalogue-2026-27.json.gz --output .demo-data/alternate
 ```
 
 ## Reference dataset
@@ -91,7 +104,7 @@ The November snapshot has all six half-courses below. Each has ten fictional rev
 | MAT157Y1 | MAT158H1 and MAT159H1 |
 | MAT235Y1 | MAT235H1 and MAT236H1 |
 
-The report in `target/demo-2026-27/report.json` includes all 71 showcase averages, file hashes, exclusions and distributions. The author-bearing source occupies **2,721,850 bytes** and its SHA-256 is `e04a1d091a44a596c2510ced6e370c287b93861efbdb03a1879ec82ebbdce461`. The v1 application preview occupies **2,796,152 bytes** and its SHA-256 is `1339de8ae9bc04073361efd2df87943f0283f957b2b2f196d9bd5694242dcaf0`. [Showcase configuration](../scripts/demo_showcase.txt) · [Live course API](https://unofficial-uoft-course-api-26-27.onrender.com/docs)
+The report in `.demo-data/2026-27/report.json` includes all 71 showcase averages, file hashes, exclusions and distributions. The author-bearing source occupies **2,721,850 bytes** and its SHA-256 is `e04a1d091a44a596c2510ced6e370c287b93861efbdb03a1879ec82ebbdce461`. The native v2 file occupies **2,721,827 bytes** and its SHA-256 is `8ab0f44f75f32bfa3bfb13a12022300de3a22832b3f1c492c536dd4c55d177ea`. [Showcase configuration](../scripts/demo_showcase.txt) · [Live course API](https://unofficial-uoft-course-api-26-27.onrender.com/docs)
 
 ## Verification
 
@@ -101,3 +114,15 @@ python -B -m unittest discover -s scripts -p "test_demo*.py" -v
 ```
 
 Use `.\mvnw.cmd verify` in PowerShell. The generator suite checks the pinned dataset hash, promotion of existing reviews, author preservation, offline replay, catalogue integrity and protection of changed or unrelated storage. The Java 11 suite exercises UC2, UC3 and the application's persistence and Swing components.
+
+The full-size verification used a disposable copy. The baseline comparison, first save, normalized duplicate rejection, second-profile save and both automatic refreshes ran through the real Swing controls. A separate JVM reopened the saved file with the offline catalogue. All 15,585 original v2 rows survived the Java rewrite, and the two additional rows retained their distinct native profile IDs.
+
+| Measured action | Wall time |
+|---|---:|
+| Initial live comparison | 740 ms |
+| First save / automatic comparison refresh | 274 ms / 482 ms |
+| Duplicate rejection | 176 ms |
+| Second-profile save / automatic comparison refresh | 236 ms / 389 ms |
+| Comparison after restart with the offline catalogue | 363 ms |
+
+The longest measured Swing event-thread probe was 167 ms during the first comparison. Probes during saves and automatic refreshes peaked at 44 ms. These are single-run Windows measurements with JDK 11 and a warm live API. Render cold starts and first-time dependency downloads can take longer.
