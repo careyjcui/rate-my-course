@@ -238,6 +238,8 @@ class JsonReviewRepositoryTest {
     void eachSchemaVersionRequiresItsExactReviewFields() throws Exception {
         String v1WithProfile = ROW.replace("\"comment\":\"\"", "\"comment\":\"\",\"profileId\":\"Alice\"");
         assertRejected("{\"schemaVersion\":1,\"reviews\":[" + v1WithProfile + "]}");
+        String v1WithProfileReplacingComment = ROW.replace("\"comment\":\"\"", "\"profileId\":\"Alice\"");
+        assertRejected("{\"schemaVersion\":1,\"reviews\":[" + v1WithProfileReplacingComment + "]}");
         assertRejected("{\"schemaVersion\":2,\"reviews\":[" + ROW + "]}");
     }
 

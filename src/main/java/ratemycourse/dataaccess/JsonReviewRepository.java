@@ -158,7 +158,8 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
     }
 
     private static SubmitReviewInputData readReview(Map<String, String> fields, int version) throws DataAccessException {
-        require(version == 1 ? fields.size() == FIELDS.size() - 1 : fields.size() == FIELDS.size());
+        require(version == 1 ? fields.size() == FIELDS.size() - 1 && !fields.containsKey("profileId")
+                : fields.size() == FIELDS.size());
         String profileId = version == 1 || fields.get("profileId").isEmpty() ? null : fields.get("profileId");
         return validated(new SubmitReviewInputData(fields.get("courseCode"), fields.get("term"),
                 Integer.parseInt(fields.get("enjoyment")), Integer.parseInt(fields.get("difficulty")),
