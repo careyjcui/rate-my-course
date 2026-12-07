@@ -48,7 +48,8 @@ class GeneratorTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.folder = Path(tmp.name)
+        # Use a canonical path like the launcher, including on macOS where /var is an alias.
+        self.folder = Path(tmp.name).resolve()
         self.cache = self.folder / "catalogue.json"
         codes = ["CSC207H1", "CSC148H1", "MAT136H1", "ANS310Y"]
         self.cache.write_text(json.dumps({"kind": CACHE_KIND, "api": API, "faculties": {"artsci": "Arts & Science"},
