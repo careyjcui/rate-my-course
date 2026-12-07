@@ -53,7 +53,7 @@ class SavedCoursesIntegrationTest {
             awaitUi(() -> list(search).getModel().getSize() == 8 && button(search, "Search").isEnabled());
             edt(() -> {
                 list(search).setSelectedIndex(0);
-                assertTrue(button(search, "Save selected course").isEnabled());
+            assertTrue(button(search, "Save selected course").isEnabled());
                 button(search, "Save selected course").doClick(0);
                 return null;
             });
@@ -101,6 +101,7 @@ class SavedCoursesIntegrationTest {
         try {
             ViewManager first = open(AppBuilder.configured());
             try {
+                selectProfile(first, "Alice");
                 navigate(first, "Saved courses");
                 SavedCoursesView saved = child(first, SavedCoursesView.class);
                 awaitReady(saved, "No saved courses.");
@@ -111,6 +112,7 @@ class SavedCoursesIntegrationTest {
             }
             ViewManager restarted = open(AppBuilder.configured());
             try {
+                selectProfile(restarted, "Alice");
                 navigate(restarted, "Saved courses");
                 SavedCoursesView saved = child(restarted, SavedCoursesView.class);
                 awaitReady(saved, "1 saved course.");
@@ -121,6 +123,7 @@ class SavedCoursesIntegrationTest {
             System.setProperty("profile.id", "Bob");
             ViewManager other = open(AppBuilder.configured());
             try {
+                selectProfile(other, "Bob");
                 navigate(other, "Saved courses");
                 SavedCoursesView saved = child(other, SavedCoursesView.class);
                 awaitReady(saved, "No saved courses.");
@@ -142,6 +145,34 @@ class SavedCoursesIntegrationTest {
             restore("catalogue.path", oldCatalog);
             restore("savedcourses.path", oldPath);
             restore("profile.id", oldProfile);
+        }
+    }
+
+    @Test
+    void profileSelectorCreatesProfilesAndKeepsSavedCoursesIsolated() throws Exception {
+        Path file = directory.resolve("profiles.json");
+        JsonSavedCourseRepository repository = new JsonSavedCourseRepository(file);
+        ViewManager shell = open(builder(repository, catalog, "demo-profile"));
+        try {
+            SavedCoursesView saved = child(shell, SavedCoursesView.class);
+            navigate(shell, "Saved courses");
+            awaitReady(saved, "No saved courses.");
+            selectProfile(shell, "Alice");
+            awaitReady(saved, "No saved courses.");
+            save(saved, "CSC207H1");
+            awaitReady(saved, "Saved CSC207H1.");
+
+            selectProfile(shell, "Bob");
+            awaitReady(saved, "No saved courses.");
+            save(saved, "MAT137Y1");
+            awaitReady(saved, "Saved MAT137Y1.");
+
+            selectProfile(shell, "Alice");
+            awaitReady(saved, "1 saved course.");
+            assertEquals(List.of("CSC207H1"), repository.load("Alice").getCourseCodes());
+            assertEquals(List.of("MAT137Y1"), repository.load("Bob").getCourseCodes());
+        } finally {
+            close(shell);
         }
     }
 
@@ -362,6 +393,13 @@ class SavedCoursesIntegrationTest {
     private static void removeSelected(SavedCoursesView view) throws Exception {
         edt(() -> {
             button(view, "Remove selected course").doClick(0);
+            return null;
+        });
+    }
+
+    private static void selectProfile(ViewManager shell, String profile) throws Exception {
+        edt(() -> {
+            ((javax.swing.JComboBox<?>) child(shell, javax.swing.JComboBox.class)).setSelectedItem(profile);
             return null;
         });
     }

@@ -36,6 +36,7 @@ import ratemycourse.view.CourseBrowser;
 import ratemycourse.view.ViewManager;
 import ratemycourse.view.SubmitReviewView;
 import ratemycourse.view.SavedCoursesView;
+import ratemycourse.profile.ActiveProfile;
 
 /** Connects each view to its engine and supplies the application's shared data sources. */
 public final class AppBuilder {
@@ -89,11 +90,13 @@ public final class AppBuilder {
     /** Build on the Swing event-dispatch thread. */
     public ViewManager build() {
         ViewManagerModel navigation = new ViewManagerModel();
-        ViewManager views = new ViewManager(navigation);
+        ActiveProfile activeProfile = new ActiveProfile(demoProfile);
+        ViewManager views = new ViewManager(navigation, activeProfile);
         SavedCoursesViewModel savedModel = new SavedCoursesViewModel();
+        savedModel.setActiveProfile(activeProfile.getId());
         SavedCoursesPresenter savedPresenter = new SavedCoursesPresenter(savedModel);
         SavedCoursesController savedController = new SavedCoursesController(
-                new SavedCoursesInteractor(savedCourses, lookupCatalog, savedPresenter), demoProfile,
+                new SavedCoursesInteractor(savedCourses, lookupCatalog, savedPresenter), activeProfile,
                 savedPresenter::unexpectedFailure);
         SavedCoursesView savedView = new SavedCoursesView(savedController, savedModel, demoProfile);
         SearchViewModel searchModel = new SearchViewModel();
@@ -110,7 +113,7 @@ public final class AppBuilder {
         SubmitReviewViewModel reviewModel = new SubmitReviewViewModel();
         SubmitReviewPresenter reviewPresenter = new SubmitReviewPresenter(reviewModel);
         SubmitReviewController reviewController = new SubmitReviewController(
-                new SubmitReviewInteractor(lookupCatalog, reviewSubmissions, reviewPresenter));
+                new SubmitReviewInteractor(lookupCatalog, reviewSubmissions, reviewPresenter), activeProfile);
         views.addView(Screen.SUBMIT_REVIEW, new SubmitReviewView(reviewController, reviewModel));
         views.addView(Screen.SAVED_COURSES, savedView);
         reviewModel.addListener(event -> {
@@ -125,6 +128,10 @@ public final class AppBuilder {
             if (event.getNewValue() == Screen.SAVED_COURSES) {
                 savedView.refresh();
             }
+        });
+        activeProfile.addListener(event -> {
+            savedModel.setActiveProfile(activeProfile.getId());
+            SwingUtilities.invokeLater(savedView::refresh);
         });
         return views;
     }

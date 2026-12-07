@@ -20,6 +20,10 @@ public final class SubmitReviewPresenter implements SubmitReviewOutputBoundary {
                 viewModel.show(new SubmitReviewViewModel.State(true,
                         "Review submitted for " + output.courseCode + "."));
                 break;
+            case DUPLICATE_REVIEW:
+                viewModel.show(new SubmitReviewViewModel.State(false,
+                        "You have already reviewed " + output.courseCode + " for this term."));
+                break;
             case INVALID_COURSE_CODE:
                 viewModel.show(new SubmitReviewViewModel.State(false,
                         "Enter a full course code (for example, CSC207H1)."));

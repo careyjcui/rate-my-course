@@ -33,7 +33,8 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
     private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).setPrettyPrinting().create();
     private static final Pattern COURSE_CODE = Pattern.compile("[a-zA-Z]{2,5}[0-9]{3}[a-zA-Z][0-9]?");
     private static final Map<String, JsonToken> FIELDS = Map.of("courseCode", JsonToken.STRING, "term", JsonToken.STRING,
-            "enjoyment", JsonToken.NUMBER, "difficulty", JsonToken.NUMBER, "workload", JsonToken.NUMBER, "comment", JsonToken.STRING);
+            "enjoyment", JsonToken.NUMBER, "difficulty", JsonToken.NUMBER, "workload", JsonToken.NUMBER,
+            "comment", JsonToken.STRING, "profileId", JsonToken.STRING);
     // File locks serialize separate application processes. A JVM must also serialize its own overlapping lock requests.
     private static final Object WRITERS = new Object();
     private final Path path;
@@ -49,7 +50,7 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
         }
         String normalized = code.strip().toUpperCase(Locale.ROOT);
         List<Review> matches = new ArrayList<>();
-        for (SubmitReviewInputData stored : readReviews(storagePath())) {
+        for (SubmitReviewInputData stored : readReviews(storagePath()).reviews) {
             if (stored.courseCode.equals(normalized)) {
                 matches.add(new Review(stored.enjoyment, stored.difficulty, stored.workload));
             }
@@ -58,7 +59,8 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
     }
 
     @Override
-    public void save(SubmitReviewInputData submission) throws DataAccessException {
+    public ratemycourse.usecase.gateway.ReviewSubmissionRepository.SaveResult saveIfUnique(
+            SubmitReviewInputData submission) throws DataAccessException {
         SubmitReviewInputData review = validated(submission);
         Path target = storagePath();
         if (target.getParent() == null) {
@@ -70,9 +72,14 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
                 Path lock = target.resolveSibling(target.getFileName() + ".lock");
                 try (FileChannel channel = FileChannel.open(lock, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                         FileLock held = channel.lock()) {
-                    List<SubmitReviewInputData> reviews = readReviews(target);
+                    ReadResult read = readReviews(target);
+                    List<SubmitReviewInputData> reviews = read.reviews;
+                    if (hasDuplicate(reviews, review)) {
+                        return ratemycourse.usecase.gateway.ReviewSubmissionRepository.SaveResult.DUPLICATE;
+                    }
                     reviews.add(review);
                     replaceFile(target, reviews);
+                    return ratemycourse.usecase.gateway.ReviewSubmissionRepository.SaveResult.SAVED;
                 }
             } catch (IOException | SecurityException ex) {
                 throw new DataAccessException("Review storage could not be written.", ex);
@@ -89,12 +96,12 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
         }
     }
 
-    private static List<SubmitReviewInputData> readReviews(Path path) throws DataAccessException {
+    private static ReadResult readReviews(Path path) throws DataAccessException {
         Reader source;
         try {
             source = Files.newBufferedReader(path);
         } catch (NoSuchFileException ex) {
-            return new ArrayList<>();
+            return new ReadResult(new ArrayList<>());
         } catch (IOException | SecurityException ex) {
             throw new DataAccessException("Review storage could not be read.", ex);
         }
@@ -102,17 +109,21 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
             reader.setStrictness(Strictness.STRICT);
             reader.beginObject();
             boolean versionSeen = false;
+            int version = 0;
             List<SubmitReviewInputData> reviews = null;
             while (reader.hasNext()) {
                 String name = reader.nextName();
                 if ("schemaVersion".equals(name) && !versionSeen) {
-                    require(reader.peek() == JsonToken.NUMBER && "1".equals(reader.nextString()));
+                    require(reader.peek() == JsonToken.NUMBER);
+                    version = Integer.parseInt(reader.nextString());
+                    require(version == 1 || version == 2);
                     versionSeen = true;
-                } else if ("reviews".equals(name) && reviews == null) {
+                } else if ("reviews".equals(name) && reviews == null && versionSeen) {
+                    require(reader.peek() == JsonToken.BEGIN_ARRAY);
                     reviews = new ArrayList<>();
                     reader.beginArray();
                     while (reader.hasNext()) {
-                        reviews.add(readReview(reader));
+                        reviews.add(readReview(reader, version));
                     }
                     reader.endArray();
                 } else {
@@ -121,13 +132,13 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
             }
             reader.endObject();
             require(versionSeen && reviews != null && reader.peek() == JsonToken.END_DOCUMENT);
-            return reviews;
+            return new ReadResult(reviews);
         } catch (IOException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
             throw new DataAccessException("Review storage is unreadable or invalid.", ex);
         }
     }
 
-    private static SubmitReviewInputData readReview(JsonReader reader) throws IOException, DataAccessException {
+    private static SubmitReviewInputData readReview(JsonReader reader, int version) throws IOException, DataAccessException {
         Map<String, String> fields = new HashMap<>();
         reader.beginObject();
         while (reader.hasNext()) {
@@ -136,15 +147,18 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
             fields.put(name, reader.nextString());
         }
         reader.endObject();
-        require(fields.size() == FIELDS.size());
+        require(version == 1 ? fields.size() == FIELDS.size() - 1 : fields.size() == FIELDS.size());
+        String profileId = version == 1 || fields.get("profileId").isEmpty() ? null : fields.get("profileId");
         return validated(new SubmitReviewInputData(fields.get("courseCode"), fields.get("term"),
                 Integer.parseInt(fields.get("enjoyment")), Integer.parseInt(fields.get("difficulty")),
-                Integer.parseInt(fields.get("workload")), fields.get("comment")));
+                Integer.parseInt(fields.get("workload")), fields.get("comment"),
+                profileId));
     }
 
     private static SubmitReviewInputData validated(SubmitReviewInputData review) throws DataAccessException {
         require(review != null && review.courseCode != null && COURSE_CODE.matcher(review.courseCode.strip()).matches());
         require(review.term != null && !review.term.isBlank() && review.term.length() <= 40);
+        require(review.profileId == null || !review.profileId.isBlank());
         String comment = review.comment == null ? "" : review.comment;
         require(comment.length() <= 2000);
         try {
@@ -152,8 +166,32 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
         } catch (IllegalArgumentException ex) {
             throw new DataAccessException("Review storage contains invalid ratings.", ex);
         }
-        return new SubmitReviewInputData(review.courseCode.strip().toUpperCase(Locale.ROOT), review.term,
-                review.enjoyment, review.difficulty, review.workload, comment);
+        return new SubmitReviewInputData(review.courseCode.strip().toUpperCase(Locale.ROOT), normalizeTerm(review.term),
+                review.enjoyment, review.difficulty, review.workload, comment,
+                review.profileId == null ? null : review.profileId.strip());
+    }
+
+    private static boolean hasDuplicate(List<SubmitReviewInputData> reviews, SubmitReviewInputData candidate) {
+        for (SubmitReviewInputData review : reviews) {
+            if (candidate.profileId != null && candidate.profileId.equals(review.profileId)
+                    && candidate.courseCode.equals(review.courseCode)
+                    && normalizeTerm(candidate.term).equals(normalizeTerm(review.term))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String normalizeTerm(String term) {
+        return term.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    private static final class ReadResult {
+        private final List<SubmitReviewInputData> reviews;
+
+        private ReadResult(List<SubmitReviewInputData> reviews) {
+            this.reviews = reviews;
+        }
     }
 
     private static void require(boolean valid) throws DataAccessException {
@@ -172,10 +210,11 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
             row.addProperty("difficulty", review.difficulty);
             row.addProperty("workload", review.workload);
             row.addProperty("comment", review.comment);
+            row.addProperty("profileId", review.profileId == null ? "" : review.profileId);
             rows.add(row);
         }
         JsonObject document = new JsonObject();
-        document.addProperty("schemaVersion", 1);
+        document.addProperty("schemaVersion", 2);
         document.add("reviews", rows);
         String contents = JSON.toJson(document);
         Path temporary = Files.createTempFile(path.getParent(), ".reviews-", ".tmp");
@@ -191,4 +230,5 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
             throw ex;
         }
     }
+
 }

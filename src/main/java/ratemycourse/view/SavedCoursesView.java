@@ -27,18 +27,20 @@ import ratemycourse.interfaceadapter.savedcourses.SavedCoursesViewModel.State;
 public final class SavedCoursesView extends JPanel {
     private final SavedCoursesController controller;
     private final SavedCoursesViewModel model;
-    private final Deque<String> pendingSaves = new ArrayDeque<>();
+    private final Deque<PendingSave> pendingSaves = new ArrayDeque<>();
     private final JTextField courseCode = new JTextField(12);
     private final JButton save = new JButton("Save course");
     private final JButton refresh = new JButton("Refresh");
     private final JButton remove = new JButton("Remove selected course");
     private final JLabel status = new JLabel();
+    private final JLabel profileLabel = new JLabel();
     private final DefaultListModel<String> rows = new DefaultListModel<>();
     private final JList<String> courses = new JList<>(rows);
     private final JTextArea details = new JTextArea();
     private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(this::render);
     private State rendered;
     private boolean busy;
+    private boolean refreshRequested;
 
     public SavedCoursesView(SavedCoursesController controller, SavedCoursesViewModel model, String profileId) {
         super(new BorderLayout(8, 8));
@@ -46,7 +48,8 @@ public final class SavedCoursesView extends JPanel {
         this.model = model;
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING));
-        actions.add(new JLabel("Demo profile: " + profileId));
+        profileLabel.setText("Demo profile: " + profileId);
+        actions.add(profileLabel);
         JLabel label = new JLabel("Course code");
         label.setLabelFor(courseCode);
         actions.add(label);
@@ -80,7 +83,8 @@ public final class SavedCoursesView extends JPanel {
             int index = courses.getSelectedIndex();
             if (index >= 0) {
                 String code = rendered.courses.get(index).code;
-                run("Removing saved course...", () -> controller.remove(code));
+                String selectedProfileId = controller.getActiveProfileId();
+                run("Removing saved course...", () -> controller.remove(code, selectedProfileId));
             }
         });
         render();
@@ -101,26 +105,32 @@ public final class SavedCoursesView extends JPanel {
 
     /** Called by navigation as well as Refresh. A running request already owns the latest list update. */
     public void refresh() {
-        run("Loading saved courses...", controller::load);
+        String profileId = controller.getActiveProfileId();
+        run("Loading saved courses...", () -> controller.load(profileId));
     }
 
     /** Entry point shared with UC1's selected-course action. */
     public void saveCourse(String code) {
+        saveCourse(code, controller.getActiveProfileId());
+    }
+
+    private void saveCourse(String code, String profileId) {
         if (busy) {
-            pendingSaves.addLast(code);
+            pendingSaves.addLast(new PendingSave(code, profileId));
             return;
         }
         courseCode.setText(code);
         run("Saving course...", () -> {
-            controller.save(code);
+            controller.save(code, profileId);
             if (model.getState().error.isEmpty()) {
-                controller.load();
+                controller.load(profileId);
             }
         });
     }
 
     private void run(String message, Runnable action) {
         if (busy) {
+            refreshRequested = true;
             return;
         }
         busy = true;
@@ -145,8 +155,14 @@ public final class SavedCoursesView extends JPanel {
                 } finally {
                     busy = false;
                     render();
+                    if (refreshRequested) {
+                        refreshRequested = false;
+                        refresh();
+                        return;
+                    }
                     if (!pendingSaves.isEmpty()) {
-                        saveCourse(pendingSaves.removeFirst());
+                        PendingSave pending = pendingSaves.removeFirst();
+                        saveCourse(pending.code, pending.profileId);
                     }
                 }
             }
@@ -171,6 +187,7 @@ public final class SavedCoursesView extends JPanel {
             }
         }
         status.setText(state.message);
+        profileLabel.setText("Demo profile: " + state.profileId);
         showSelection();
     }
 
@@ -186,5 +203,15 @@ public final class SavedCoursesView extends JPanel {
         refresh.setEnabled(!busy);
         courseCode.setEnabled(!busy);
         remove.setEnabled(!busy && courses.getSelectedIndex() >= 0);
+    }
+
+    private static final class PendingSave {
+        private final String code;
+        private final String profileId;
+
+        private PendingSave(String code, String profileId) {
+            this.code = code;
+            this.profileId = profileId;
+        }
     }
 }

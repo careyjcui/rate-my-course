@@ -17,11 +17,21 @@ public final class InMemoryReviewRepository implements ReviewRepository, ReviewS
     private final Map<String, List<SubmitReviewInputData>> reviews = new HashMap<>();
 
     @Override
-    public synchronized void save(SubmitReviewInputData submission) {
+    public synchronized ratemycourse.usecase.gateway.ReviewSubmissionRepository.SaveResult saveIfUnique(
+            SubmitReviewInputData submission) {
         String code = submission.courseCode.strip().toUpperCase(Locale.ROOT);
-        SubmitReviewInputData stored = new SubmitReviewInputData(code, submission.term, submission.enjoyment,
-                submission.difficulty, submission.workload, submission.comment);
-        reviews.computeIfAbsent(code, ignored -> new ArrayList<>()).add(stored);
+        String profileId = submission.profileId == null ? null : submission.profileId.strip();
+        String term = submission.term.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        List<SubmitReviewInputData> courseReviews = reviews.computeIfAbsent(code, ignored -> new ArrayList<>());
+        boolean duplicate = courseReviews.stream().anyMatch(review -> java.util.Objects.equals(profileId, review.profileId)
+                && review.term.equalsIgnoreCase(term));
+        if (duplicate) {
+            return ratemycourse.usecase.gateway.ReviewSubmissionRepository.SaveResult.DUPLICATE;
+        }
+        SubmitReviewInputData stored = new SubmitReviewInputData(code, term, submission.enjoyment,
+                submission.difficulty, submission.workload, submission.comment, profileId);
+        courseReviews.add(stored);
+        return ratemycourse.usecase.gateway.ReviewSubmissionRepository.SaveResult.SAVED;
     }
 
     @Override
