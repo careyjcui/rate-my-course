@@ -9,6 +9,8 @@ mvn -q compile exec:java "-Dexec.mainClass=ratemycourse.app.Main"
 
 Add `"-Dcatalogue.mode=demo"` to use the eight-course offline catalog. The Swing application saves submitted reviews to `reviews.json` in its working directory. Set `"-Dreviews.path=path/to/reviews.json"` to use another file.
 
+For the presentation, use the full live catalogue with an isolated synthetic review dataset. [Generate and launch the full-catalogue demo](docs/DEMO_REVIEWS.md)
+
 ### Saved courses (UC4)
 
 Select a result in **Find courses**, inspect its information, and click **Save selected course**. The application opens

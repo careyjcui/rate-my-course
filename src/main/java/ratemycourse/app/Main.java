@@ -10,7 +10,8 @@ public final class Main {
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
-            JFrame window = new JFrame("Rate My Course");
+            JFrame window = new JFrame(Boolean.getBoolean("reviews.synthetic")
+                    ? "Rate My Course - " + AppBuilder.SYNTHETIC_REVIEWS : "Rate My Course");
             window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             window.setContentPane(AppBuilder.configured().build());
             window.setSize(1100, 600);

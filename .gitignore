@@ -46,3 +46,5 @@ build/
 reviews.json
 reviews.json.lock
 .reviews-*.tmp
+
+/scripts/__pycache__/
