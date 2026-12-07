@@ -1,5 +1,6 @@
 """Build a reproducible, isolated UofT demonstration dataset. Python 3.9+; standard library only."""
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -11,12 +12,14 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from demo_catalogue import API, CODE, catalogue, inventory, require
+from demo_review_export import v1_document
 
 ROOT = Path(__file__).resolve().parents[1]
 KIND = "Synthetic demonstration reviews"
 SOURCE = "synthetic-reviews.json"
 PREVIEW = "reviews.json"
 REPORT = "report.json"
+INTERACTIVE_PROFILE = "demo-profile"
 FIELDS = ("enjoyment", "difficulty", "workload")
 TERMS = ("Fall 2024", "Winter 2025", "Summer 2025", "Fall 2025", "Winter 2026", "Fall 2026")
 # Fictional course-level tendencies for (enjoyment, difficulty, workload).
@@ -37,9 +40,14 @@ COMMENTS = (
 
 def showcase_codes(path):
     words = (line.partition("#")[0].upper().split() for line in path.read_text(encoding="utf-8").splitlines())
-    result = {code for line in words for code in line}
-    require(all(CODE.fullmatch(code) for code in result), "Invalid code syntax in showcase list")
-    return result
+    fixed, promoted = set(), set()
+    for line in words:
+        for word in line:
+            code = word.removeprefix("+")
+            require(CODE.fullmatch(code), f"Invalid showcase course code: {word}")
+            (promoted if word.startswith("+") else fixed).add(code)
+    require(fixed.isdisjoint(promoted), "A showcase code has both fixed and promoted entries")
+    return fixed, promoted
 
 
 def comment(rng, ratings):
@@ -52,12 +60,12 @@ def comment(rng, ratings):
     return " ".join(lines)
 
 
-def generate(courses, majors, args):
+def generate(courses, fixed, promoted, args):
     rows, tiers = [], {}
     for code in sorted(courses):
         rng = random.Random(f"{args.seed}/{code}")
         lower_year = code.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")[0] in "12"
-        if code in majors:
+        if code in fixed:
             count, tier = args.major_count, "showcase"
         elif lower_year and rng.random() < 0.30:
             count, tier = rng.randint(*args.common_counts), "common"
@@ -66,7 +74,15 @@ def generate(courses, majors, args):
         tiers[code] = tier
         # The extra archetype alternates between contrasting student perspectives.
         style = rng.randrange(len(CENTRES) + 1)
-        for reviewer in rng.sample(range(1, args.reviewers + 1), count):
+        pool = range(1, args.reviewers + 1)
+        reviewers = rng.sample(pool, count)
+        if code in promoted:
+            # Drawing additional IDs separately preserves every original review's ratings, term and comment.
+            tiers[code] = "showcase"
+            added_rng = random.Random(f"{args.seed}/{code}/additional-reviewers")
+            remaining = [i for i in pool if i not in reviewers]
+            reviewers = reviewers[:args.major_count] + added_rng.sample(remaining, max(0, args.major_count - count))
+        for reviewer in reviewers:
             centre = rng.choice((CENTRES[1], CENTRES[2])) if style == len(CENTRES) else CENTRES[style]
             ratings = [max(1, min(5, base + rng.choice((-2, -1, -1, 0, 0, 0, 1, 1, 2)))) for base in centre]
             rows.append({"courseCode": code, "profileId": f"demo-reviewer-{reviewer:03d}",
@@ -108,15 +124,6 @@ def summarize(rows, courses, tiers, majors, args):
                              for code in sorted(majors & courses.keys())},
         "missingShowcaseCodes": sorted(majors - courses.keys()),
     }
-
-
-def preview_v1(rows):
-    # v1 rejects unknown keys. Its comment can preserve the ID visibly and losslessly.
-    # The canonical record always retains a separate profileId for the future native export.
-    for row in rows:
-        tag = f"[Synthetic demo | {row['profileId']}]"
-        yield {"courseCode": row["courseCode"], "term": row["term"],
-               **{field: row[field] for field in FIELDS}, "comment": (tag + " " + row["comment"]).rstrip()}
 
 
 def write_json(path, obj):
@@ -164,19 +171,25 @@ def build(args):
     require(cache.name.lower() not in ("reviews.json", "saved-courses.json") and not args.cache.is_symlink(),
             "Choose a catalogue cache separate from application storage")
     check_destination(output, args.replace_demo)
-    majors = showcase_codes(args.showcase)
-    snapshot = catalogue(cache, args.refresh_cache)
+    fixed, promoted = showcase_codes(args.showcase)
+    if args.snapshot:
+        require(not args.refresh_cache, "--refresh-cache applies only to a live catalogue cache")
+        opener = gzip.open if args.snapshot.suffix == ".gz" else open
+        with opener(args.snapshot, "rt", encoding="utf-8") as pinned:
+            snapshot = json.load(pinned)
+    else:
+        snapshot = catalogue(cache, args.refresh_cache)
     courses, excluded, duplicates = inventory(snapshot)
-    rows, tiers = generate(courses, majors, args)
+    rows, tiers = generate(courses, fixed, promoted, args)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".synthetic-build-", dir=output.parent) as tmp:
         staged = Path(tmp) / "dataset"
         staged.mkdir()
         write_json(staged / SOURCE, {"kind": KIND, "reviews": rows})
         source = read_json(staged / SOURCE)["reviews"]
-        summary = summarize(source, courses, tiers, majors, args)
+        summary = summarize(source, courses, tiers, fixed | promoted, args)
         if args.preview_v1:
-            write_json(staged / PREVIEW, {"schemaVersion": 1, "reviews": list(preview_v1(source))})
+            write_json(staged / PREVIEW, v1_document(source))
         meta = snapshot["metadata"]
         report = {"kind": KIND, "catalogueApi": API, "catalogueSnapshot": meta["generated_utc"],
                   "catalogueRecords": meta["courses"], "facultyCounts": meta["coverage"],
@@ -184,10 +197,11 @@ def build(args):
                   "coveragePercentOfRetrievedRows": round(100 * len(courses) / meta["courses"], 2),
                   "excludedReason": "Application code pattern: [A-Z]{2,5}[0-9]{3}[A-Z][0-9]?",
                   "seed": args.seed, "typicalCounts": args.typical_counts, "commonCounts": args.common_counts,
-                  "showcaseCount": args.major_count, "interactiveProfileReserved": "demo-profile",
+                  "showcaseCount": args.major_count, "interactiveProfileReserved": INTERACTIVE_PROFILE,
                   "schemaStatus": "Author-bearing generator source. Native shared-profile export pending the merged schema.",
                   "v1Preview": args.preview_v1, **summary, "files": {p.name: digest(p) for p in sorted(staged.iterdir())}}
-        (staged / REPORT).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        with (staged / REPORT).open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(json.dumps(report, indent=2) + "\n")
         # Serialize concurrent publishers. Leave a complete prior dataset archived after explicit replacement.
         lock = output.with_name("." + output.name + ".publish-lock")
         lock.mkdir()
@@ -214,11 +228,13 @@ def build(args):
         print("Absent from catalogue:", ", ".join(summary["missingShowcaseCodes"]))
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=207)
     parser.add_argument("--output", type=Path, default=ROOT / "target/demo-data", help="Dedicated output directory")
-    parser.add_argument("--cache", type=Path, default=ROOT / "target/demo-cache/catalogue.json")
+    catalogue_input = parser.add_mutually_exclusive_group()
+    catalogue_input.add_argument("--cache", type=Path, default=ROOT / "target/demo-cache/catalogue.json")
+    catalogue_input.add_argument("--snapshot", type=Path, help="Read an immutable JSON or .json.gz snapshot offline")
     parser.add_argument("--refresh-cache", action="store_true")
     parser.add_argument("--replace-demo", action="store_true", help="Archive and replace a pristine generated directory")
     parser.add_argument("--preview-v1", action="store_true", help="Also export the current app's v1 format with tagged comments")
@@ -228,7 +244,7 @@ def main():
     parser.add_argument("--major-count", type=int, default=10)
     parser.add_argument("--reviewers", type=int, default=240)
     try:
-        build(parser.parse_args())
+        build(parser.parse_args(argv))
     except (OSError, ValueError, KeyError, TypeError) as problem:
         parser.exit(1, f"Dataset generation stopped: {problem}\n")
 

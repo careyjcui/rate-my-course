@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import demo
 from demo_catalogue import API, CACHE_KIND, fetch, inventory
 
 
@@ -84,6 +85,36 @@ class GeneratorTest(unittest.TestCase):
         self.assertEqual(original, (dest / "synthetic-reviews.json").read_bytes())
         backup, = self.folder.glob("demo.backup-*")
         self.assertEqual(original, (backup / "synthetic-reviews.json").read_bytes())
+
+    def test_promoted_course_keeps_its_original_reviews(self):
+        before, after = self.folder / "before", self.folder / "after"
+        choices = self.folder / "showcase.txt"
+        choices.write_text("CSC148H1", encoding="utf-8")
+        self.generate(before, "--showcase", str(choices))
+        choices.write_text("CSC148H1 +MAT136H1", encoding="utf-8")
+        self.generate(after, "--showcase", str(choices))
+        baseline = json.loads((before / "synthetic-reviews.json").read_bytes())["reviews"]
+        promoted = json.loads((after / "synthetic-reviews.json").read_bytes())["reviews"]
+        for code in {r["courseCode"] for r in baseline}:
+            old = [r for r in baseline if r["courseCode"] == code]
+            new = [r for r in promoted if r["courseCode"] == code]
+            self.assertEqual(old, new[:len(old)])
+            self.assertEqual(10 if code == "MAT136H1" else len(old), len(new))
+
+    def test_team_command_reproduces_reference_offline(self):
+        dest = self.folder / "presentation"
+        with patch.object(demo, "DATA", dest), patch.object(sys, "argv", ["demo.py", "generate"]), \
+                patch("demo_catalogue.get_json", side_effect=AssertionError("unexpected network call")):
+            self.assertEqual(0, demo.main())
+        report = json.loads((dest / "report.json").read_bytes())
+        self.assertEqual(15585, report["reviews"])
+        self.assertEqual({1, 2, 3, 4, 5, 6, 7, 10}, {int(n) for n in report["coursesByReviewCount"]})
+        self.assertEqual(71, report["coursesByReviewCount"]["10"])
+        self.assertEqual("demo-profile", report["interactiveProfileReserved"])
+        expected = {"MAT148H1", "MAT149H1", "MAT158H1", "MAT159H1", "MAT235H1", "MAT236H1"}
+        self.assertTrue(expected.issubset(report["showcaseAverages"]))
+        self.assertEqual("e04a1d091a44a596c2510ced6e370c287b93861efbdb03a1879ec82ebbdce461",
+                         report["files"]["synthetic-reviews.json"]["sha256"])
 
     def test_modified_demo_and_unrelated_storage_survive_replacement(self):
         dest = self.folder / "demo"
