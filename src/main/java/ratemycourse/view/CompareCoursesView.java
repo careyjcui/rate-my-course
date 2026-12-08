@@ -17,6 +17,8 @@ import javax.swing.SwingWorker;
 import ratemycourse.interfaceadapter.compare.CompareCoursesController;
 import ratemycourse.interfaceadapter.compare.CompareCoursesViewModel;
 import ratemycourse.interfaceadapter.compare.CompareCoursesViewModel.State;
+import ratemycourse.usecase.gateway.DataAccessException;
+import ratemycourse.usecase.search.CourseSelection;
 import ratemycourse.view.theme.DashboardUi;
 import ratemycourse.view.theme.Theme;
 
@@ -28,6 +30,9 @@ public final class CompareCoursesView extends JPanel {
     private final JPanel results = DashboardUi.panel(new BorderLayout());
     private final CompareCoursesController controller;
     private final CompareCoursesViewModel model;
+    private final CoursePicker firstPicker;
+    private final CoursePicker secondPicker;
+    private long generation;
     private String lastFirstCode;
     private String lastSecondCode;
     private boolean refreshPending;
@@ -35,7 +40,14 @@ public final class CompareCoursesView extends JPanel {
     private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(this::renderWhenReady);
 
     public CompareCoursesView(CompareCoursesController controller, CompareCoursesViewModel model, String catalogLabel) {
+        this(controller, model, catalogLabel, null);
+    }
+
+    public CompareCoursesView(CompareCoursesController controller, CompareCoursesViewModel model, String catalogLabel,
+            CourseSelection selection) {
         super(new BorderLayout(0, Theme.MD));
+        firstPicker = new CoursePicker(first, selection);
+        secondPicker = new CoursePicker(second, selection);
         this.controller = controller;
         this.model = model;
         DashboardUi.page(this);
@@ -43,8 +55,8 @@ public final class CompareCoursesView extends JPanel {
         heading.add(DashboardUi.heading("Compare courses", "Catalogue  ·  " + catalogLabel,
                 "Review source: " + model.reviewSource), BorderLayout.NORTH);
         JPanel inputs = DashboardUi.card(new GridBagLayout(), Theme.MD);
-        DashboardUi.formItem(inputs, DashboardUi.field("First course code", first), 0, 1);
-        DashboardUi.formItem(inputs, DashboardUi.field("Second course code", second), 1, 1);
+        DashboardUi.formItem(inputs, DashboardUi.field("First course code or title", first), 0, 1);
+        DashboardUi.formItem(inputs, DashboardUi.field("Second course code or title", second), 1, 1);
         DashboardUi.formItem(inputs, compare, 2, 0);
         heading.add(inputs, BorderLayout.CENTER);
         add(heading, BorderLayout.NORTH);
@@ -81,7 +93,21 @@ public final class CompareCoursesView extends JPanel {
         }
     }
 
+    public void startFrom(String code) {
+        generation++;
+        first.setText(code);
+        second.setText("");
+        lastFirstCode = null;
+        lastSecondCode = null;
+        refreshPending = false;
+        model.showError("");
+        render(model.getState());
+        second.setEnabled(true);
+        SwingUtilities.invokeLater(second::requestFocusInWindow);
+    }
+
     private void compare(String firstCode, String secondCode) {
+        long request = generation;
         lastFirstCode = firstCode;
         lastSecondCode = secondCode;
         setBusy(true);
@@ -91,7 +117,17 @@ public final class CompareCoursesView extends JPanel {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() {
-                controller.compare(firstCode, secondCode);
+                try {
+                    String left = firstPicker.resolve(firstCode);
+                    String right = secondPicker.resolve(secondCode);
+                    if (left.equalsIgnoreCase(right)) {
+                        model.showError("Choose two different courses.");
+                    } else {
+                        controller.compare(left, right);
+                    }
+                } catch (DataAccessException exception) {
+                    model.showError(exception.getMessage());
+                }
                 return null;
             }
 
@@ -106,6 +142,12 @@ public final class CompareCoursesView extends JPanel {
                 }
                 catch (ExecutionException exception) {
                     model.showError("Comparison could not finish. Please retry.");
+                }
+                if (request != generation) {
+                    model.showError("");
+                } else if (model.getState().courses.size() == 2) {
+                    lastFirstCode = model.getState().courses.get(0).code;
+                    lastSecondCode = model.getState().courses.get(1).code;
                 }
                 setBusy(false);
                 refreshIfNeeded();
@@ -134,7 +176,7 @@ public final class CompareCoursesView extends JPanel {
         status.setForeground(Theme.MUTED);
         if (state.courses.isEmpty()) {
             if (state.errorMessage.isEmpty()) {
-                showMessage("Choose a pair of courses", "Enter two full course codes. For the live catalogue, try CSC207H1 and PSY100H1.");
+                showMessage("Choose a pair of courses", "Enter course codes or choose courses by title.");
             }
             else {
                 status.setForeground(Theme.ERROR);

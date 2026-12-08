@@ -54,6 +54,11 @@ public final class CourseBrowser extends JPanel {
     private final JTextArea details = DashboardUi.readingArea("Selected course metadata");
     private final OfficialListings listings = new OfficialListings();
     private final PropertyChangeListener listener = event -> SwingUtilities.invokeLater(this::renderLatestState);
+    private final CourseInspectorActions shortcuts;
+    private final ReviewInspector reviews;
+    private final JButton clear = DashboardUi.secondary("Clear filters");
+    private final JLabel activeFilters = DashboardUi.status("Applied search filters");
+    private String pendingSelection;
     private State renderedState;
     private boolean busy;
     private Runnable retryAction;
@@ -64,7 +69,14 @@ public final class CourseBrowser extends JPanel {
 
     public CourseBrowser(SearchController controller, SearchViewModel viewModel, String catalogueLabel,
             Consumer<String> saveCourse) {
+        this(controller, viewModel, catalogueLabel, saveCourse, null, null);
+    }
+
+    public CourseBrowser(SearchController controller, SearchViewModel viewModel, String catalogueLabel,
+            Consumer<String> saveCourse, CourseInspectorActions shortcuts, ReviewInspector reviews) {
         super(new BorderLayout(0, Theme.MD));
+        this.shortcuts = shortcuts;
+        this.reviews = reviews;
         this.controller = controller;
         this.viewModel = viewModel;
         DashboardUi.page(this);
@@ -81,9 +93,15 @@ public final class CourseBrowser extends JPanel {
         heading.add(DashboardUi.heading("Find courses", "Catalogue  ·  " + catalogueLabel), BorderLayout.NORTH);
         JPanel filters = DashboardUi.card(new GridBagLayout(), Theme.MD);
         DashboardUi.formItem(filters, DashboardUi.field("Course code or name", query), 0, 3);
-        DashboardUi.formItem(filters, DashboardUi.field("Subject (e.g. CSC)", subject), 1, 1);
-        DashboardUi.formItem(filters, DashboardUi.field("Code level", year), 2, 0);
-        DashboardUi.formItem(filters, search, 3, 0);
+        DashboardUi.formItem(filters, DashboardUi.field("Optional subject", subject), 1, 1);
+        DashboardUi.formItem(filters, DashboardUi.field("Optional level", year), 2, 0);
+        DashboardUi.formItem(filters, clear, 3, 0);
+        DashboardUi.formItem(filters, search, 4, 0);
+        clear.addActionListener(event -> {
+            subject.setText("");
+            year.setSelectedIndex(0);
+            submit();
+        });
         heading.add(filters, BorderLayout.CENTER);
         add(heading, BorderLayout.NORTH);
 
@@ -114,6 +132,7 @@ public final class CourseBrowser extends JPanel {
         JPanel header = DashboardUi.panel(new BorderLayout(0, Theme.XS));
         header.add(DashboardUi.section("Course results"), BorderLayout.NORTH);
         header.add(status, BorderLayout.CENTER);
+        header.add(activeFilters, BorderLayout.SOUTH);
         card.add(header, BorderLayout.NORTH);
         results.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         results.setCellRenderer(new CourseListRenderer<>(row -> row.code, row -> row.title));
@@ -146,18 +165,26 @@ public final class CourseBrowser extends JPanel {
         card.setMinimumSize(new Dimension(300, 0));
         card.setPreferredSize(new Dimension(450, 320));
         card.add(DashboardUi.section("Course information"), BorderLayout.NORTH);
-        JPanel selection = DashboardUi.panel(new BorderLayout(0, Theme.LG));
+        JPanel selection = new CourseInspectorBody();
         JPanel identity = DashboardUi.panel(new BorderLayout(0, Theme.XS));
         selectedTitle.setFont(Theme.TITLE.deriveFont(24f));
         identity.add(selectedCode, BorderLayout.NORTH);
         identity.add(selectedTitle, BorderLayout.CENTER);
         identity.add(listings, BorderLayout.SOUTH);
         selection.add(identity, BorderLayout.NORTH);
-        selection.add(DashboardUi.scroll(details), BorderLayout.CENTER);
+        selection.add(details, BorderLayout.CENTER);
+        if (reviews != null) {
+            selection.add(reviews, BorderLayout.SOUTH);
+        }
         inspector.add(DashboardUi.state("Select a course", "Choose a result to see its official information."), "empty");
-        inspector.add(selection, "selection");
+        inspector.add(DashboardUi.scroll(selection), "selection");
         card.add(inspector, BorderLayout.CENTER);
-        card.add(DashboardUi.actions(save), BorderLayout.SOUTH);
+        JPanel actions = DashboardUi.panel(new BorderLayout(Theme.XS, 0));
+        actions.add(save, BorderLayout.WEST);
+        if (shortcuts != null) {
+            actions.add(shortcuts, BorderLayout.CENTER);
+        }
+        card.add(actions, BorderLayout.SOUTH);
         return card;
     }
 
@@ -170,6 +197,12 @@ public final class CourseBrowser extends JPanel {
         details.setText(course == null ? "" : course.metadata);
         details.setCaretPosition(0);
         inspectorLayout.show(inspector, course == null ? "empty" : "selection");
+        if (reviews != null) {
+            reviews.select(course == null ? null : course.code);
+        }
+        if (shortcuts != null) {
+            shortcuts.select(course == null || busy ? null : course.code);
+        }
         save.setEnabled(!busy && course != null);
     }
 
@@ -189,10 +222,48 @@ public final class CourseBrowser extends JPanel {
         super.removeNotify();
     }
 
+    /** Explicitly opening a submitted course either reuses the current selection or starts a fresh exact search. */
+    public void openCourse(String code) {
+        if (!busy && selectRow(code)) {
+            revealReviews();
+            return;
+        }
+        pendingSelection = code;
+        if (!busy) {
+            searchPendingCourse();
+        }
+    }
+
+    private void revealReviews() {
+        if (reviews != null) {
+            reviews.reveal();
+        }
+    }
+
+    private boolean selectRow(String code) {
+        for (int index = 0; index < listModel.size(); index++) {
+            if (listModel.get(index).code.equals(code)) {
+                results.setSelectedIndex(index);
+                results.ensureIndexIsVisible(index);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void searchPendingCourse() {
+        query.setText(pendingSelection);
+        subject.setText("");
+        year.setSelectedIndex(0);
+        submit();
+    }
+
     private void submit() {
         String text = query.getText();
         String prefix = subject.getText();
         int level = year.getSelectedIndex();
+        String subjectLabel = prefix.isBlank() ? "All subjects" : "Subject " + prefix.strip().toUpperCase(java.util.Locale.ROOT);
+        activeFilters.setText(subjectLabel + "   ·   " + (level == 0 ? "All levels" : "Level " + level));
         load(() -> controller.search(text, prefix, level));
     }
 
@@ -228,6 +299,17 @@ public final class CourseBrowser extends JPanel {
                 }
                 catch (ExecutionException exception) {
                     showFailure("Search could not finish. Please retry.");
+                }
+                if (pendingSelection != null) {
+                    renderLatestState();
+                    if (selectRow(pendingSelection)) {
+                        revealReviews();
+                        pendingSelection = null;
+                    } else if (pendingSelection.equals(query.getText()) && subject.getText().isBlank() && year.getSelectedIndex() == 0) {
+                        pendingSelection = null;
+                    } else {
+                        searchPendingCourse();
+                    }
                 }
             }
         }.execute();
@@ -273,12 +355,13 @@ public final class CourseBrowser extends JPanel {
 
     private void setBusy(boolean busy) {
         this.busy = busy;
+        clear.setEnabled(!busy);
         search.setEnabled(!busy);
         query.setEnabled(!busy);
         subject.setEnabled(!busy);
         year.setEnabled(!busy);
         retry.setEnabled(!busy);
-        save.setEnabled(!busy && results.getSelectedIndex() >= 0);
+        inspectSelection();
         updatePageButtons();
     }
 

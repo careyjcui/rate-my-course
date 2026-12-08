@@ -19,7 +19,7 @@ public final class SubmitReviewPresenter implements SubmitReviewOutputBoundary {
                 break;
             case SUCCESS:
                 viewModel.show(new SubmitReviewViewModel.State(Feedback.SUCCESS,
-                        "Review submitted for " + output.courseCode + "."));
+                        "Review submitted for " + output.courseCode + ".", output.courseCode));
                 break;
             case DUPLICATE_REVIEW:
                 viewModel.show(new SubmitReviewViewModel.State(Feedback.WARNING,
@@ -30,7 +30,7 @@ public final class SubmitReviewPresenter implements SubmitReviewOutputBoundary {
                         "Enter a full course code (for example, CSC207H1)."));
                 break;
             case INVALID_TERM:
-                viewModel.show(new SubmitReviewViewModel.State(Feedback.WARNING, "Enter a term of up to 40 characters."));
+                viewModel.show(new SubmitReviewViewModel.State(Feedback.WARNING, "Choose the semester and year you took this course."));
                 break;
             case COMMENT_TOO_LONG:
                 viewModel.show(new SubmitReviewViewModel.State(Feedback.WARNING, "Keep the comment under 2000 characters."));

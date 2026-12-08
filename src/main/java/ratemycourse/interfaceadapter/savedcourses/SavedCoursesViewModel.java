@@ -49,6 +49,12 @@ public final class SavedCoursesViewModel {
         return profileBound;
     }
 
+    public void selectionError(String profileId, String message) {
+        if (profileId.equals(activeProfile)) {
+            show(new State(state.courses, message, message, "", profileId));
+        }
+    }
+
     public void profileLoaded() {
         profileSwitchPending = false;
     }
@@ -76,12 +82,14 @@ public final class SavedCoursesViewModel {
     public static final class Row {
         public final String code;
         public final String title;
+        public final boolean available;
         public final String label;
         public final String metadata;
         public final List<String> calendarLinks;
         public final String details;
 
-        Row(String code, String title, String metadata, List<String> calendarLinks) {
+        Row(String code, String title, String metadata, List<String> calendarLinks, boolean available) {
+            this.available = available;
             this.code = code;
             this.title = title;
             this.label = code + " — " + title;

@@ -40,8 +40,9 @@ public final class CourseListRenderer<T> extends JPanel implements ListCellRende
         code.setText(courseCode.apply(row));
         title.setText(courseTitle.apply(row));
         title.setFont(selected ? Theme.BODY.deriveFont(Font.BOLD) : Theme.BODY);
-        setToolTipText(row.toString());
-        getAccessibleContext().setAccessibleName(row.toString());
+        String description = code.getText() + " — " + title.getText();
+        setToolTipText(description);
+        getAccessibleContext().setAccessibleName(description);
         return this;
     }
 }

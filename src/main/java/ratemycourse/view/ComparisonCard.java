@@ -91,7 +91,7 @@ final class ComparisonCard {
         return panel;
     }
 
-    private static void metric(JPanel panel, String name, String value) {
+    static void metric(JPanel panel, String name, String value) {
         JPanel row = DashboardUi.panel(new BorderLayout(Theme.SM, 0));
         row.setBorder(BorderFactory.createEmptyBorder(Theme.XS, 0, Theme.XS, 0));
         JLabel label = DashboardUi.text(name, Theme.BODY, Theme.INK);
