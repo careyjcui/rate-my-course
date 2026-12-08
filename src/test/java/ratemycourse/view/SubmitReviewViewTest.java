@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import javax.swing.AbstractButton;
-import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
@@ -63,8 +62,7 @@ class SubmitReviewViewTest {
             onEdt(() -> {
                 List<JTextField> fields = children(view, JTextField.class);
                 fields.get(0).setText("CSC207H1");
-                fields.get(1).setText("Fall 2026");
-                children(view, JComboBox.class).forEach(rating -> rating.setSelectedItem("4"));
+                ReviewFormDriver.fill(view, "4", "4", "4");
                 button(view, "Submit review").doClick(0);
                 return null;
             });

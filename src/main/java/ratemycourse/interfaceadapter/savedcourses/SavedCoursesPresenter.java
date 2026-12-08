@@ -29,7 +29,7 @@ public final class SavedCoursesPresenter implements SavedCoursesOutputBoundary {
         List<Row> rows = new ArrayList<>(model.getState().courses);
         if (rows.stream().noneMatch(row -> row.code.equals(output.courseCode))) {
             rows.add(new Row(output.courseCode, "Awaiting course information",
-                    "Metadata has not been loaded. Select Refresh to retry.", List.of()));
+                    "Metadata has not been loaded. Select Refresh to retry.", List.of(), false));
         }
         String notice = output.added ? "Saved " + output.courseCode + "." : output.courseCode + " is already saved.";
         model.show(new State(rows, notice, "", notice, output.profileId));
@@ -115,6 +115,7 @@ public final class SavedCoursesPresenter implements SavedCoursesOutputBoundary {
         if (item.metadataStatus != SavedCourseItemData.MetadataStatus.AVAILABLE) {
             metadata += "\n\nYour saved reference is retained. You can remove it or refresh its information later.";
         }
-        return new Row(item.courseCode, title, metadata, item.calendarLinks);
+        return new Row(item.courseCode, title, metadata, item.calendarLinks,
+                item.metadataStatus == SavedCourseItemData.MetadataStatus.AVAILABLE);
     }
 }

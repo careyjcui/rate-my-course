@@ -47,9 +47,7 @@ public final class SearchPresenter implements SearchOutputBoundary {
         String metadata = "Faculty: " + metadata(course.getFaculty())
                 + "\nSubject: " + metadata(course.getDepartment()) + " | Code level: " + level
                 + "\nCredits: " + credits
-                + "\n\nDescription not provided by the public catalog. See official listings."
-                + "\n\nReviews are not available in this preview.\n"
-                + "Use Compare courses to compare two course codes.";
+                + "\n\nDescription not provided by the public catalog. See official listings.";
         return new SearchViewModel.Row(course.getCode(), title, metadata, course.getCalendarLinks());
     }
 

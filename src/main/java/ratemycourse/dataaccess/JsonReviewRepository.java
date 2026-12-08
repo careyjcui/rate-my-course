@@ -22,14 +22,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import ratemycourse.entity.Review;
+import ratemycourse.entity.ReviewDetails;
+import ratemycourse.usecase.gateway.ReviewDetailsRepository;
 import ratemycourse.usecase.gateway.DataAccessException;
 import ratemycourse.usecase.gateway.ReviewRepository;
 import ratemycourse.usecase.gateway.ReviewSubmissionRepository;
 import ratemycourse.usecase.submitreview.SubmitReviewInputData;
 
 /** Stores full UC2 submissions and projects their ratings for UC3. Each operation reads fresh data. */
-public final class JsonReviewRepository implements ReviewRepository, ReviewSubmissionRepository {
+public final class JsonReviewRepository implements ReviewRepository, ReviewSubmissionRepository, ReviewDetailsRepository {
     private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).setPrettyPrinting().create();
     private static final Pattern COURSE_CODE = Pattern.compile("[a-zA-Z]{2,5}[0-9]{3}[a-zA-Z][0-9]?");
     private static final Map<String, JsonToken> FIELDS = Map.of("courseCode", JsonToken.STRING, "term", JsonToken.STRING,
@@ -45,14 +48,20 @@ public final class JsonReviewRepository implements ReviewRepository, ReviewSubmi
 
     @Override
     public List<Review> findByCourseCode(String code) throws DataAccessException {
+        return detailsFor(code).stream().map(row -> row.ratings).collect(Collectors.toUnmodifiableList());
+    }
+
+    @Override
+    public List<ReviewDetails> detailsFor(String code) throws DataAccessException {
         if (code == null || code.isBlank()) {
             throw new DataAccessException("A course code is required.");
         }
         String normalized = code.strip().toUpperCase(Locale.ROOT);
-        List<Review> matches = new ArrayList<>();
+        List<ReviewDetails> matches = new ArrayList<>();
         for (SubmitReviewInputData stored : readReviews(storagePath()).reviews) {
             if (stored.courseCode.equals(normalized)) {
-                matches.add(new Review(stored.enjoyment, stored.difficulty, stored.workload));
+                matches.add(new ReviewDetails(new Review(stored.enjoyment, stored.difficulty, stored.workload),
+                        stored.term, stored.comment, stored.profileId));
             }
         }
         return List.copyOf(matches);

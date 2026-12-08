@@ -34,6 +34,7 @@ import ratemycourse.usecase.gateway.DataAccessException;
 import ratemycourse.usecase.gateway.ReviewRepository;
 import ratemycourse.view.CompareCoursesView;
 import ratemycourse.view.CourseBrowser;
+import ratemycourse.view.ReviewFormDriver;
 import ratemycourse.view.ViewManager;
 import ratemycourse.view.SubmitReviewView;
 
@@ -269,9 +270,7 @@ class AppBuilderTest {
             onEdt(() -> {
                 List<JTextField> fields = children(submit, JTextField.class);
                 fields.get(0).setText("CSC207H1");
-                fields.get(1).setText("Fall 2026");
-                List<JComboBox> ratings = children(submit, JComboBox.class);
-                ratings.forEach(rating -> rating.setSelectedItem("4"));
+                ReviewFormDriver.fill(submit, "4", "4", "4");
                 button(submit, "Submit review").doClick(0);
                 return null;
             });
@@ -389,11 +388,7 @@ class AppBuilderTest {
             SubmitReviewView panel = children(shell, SubmitReviewView.class).get(0);
             List<JTextField> fields = children(panel, JTextField.class);
             fields.get(0).setText("CSC207H1");
-            fields.get(1).setText("Fall 2026");
-            List<JComboBox> ratings = children(panel, JComboBox.class);
-            ratings.get(0).setSelectedItem(enjoyment);
-            ratings.get(1).setSelectedItem(difficulty);
-            ratings.get(2).setSelectedItem(workload);
+            ReviewFormDriver.fill(panel, enjoyment, difficulty, workload);
             button(panel, "Submit review").doClick(0);
             return panel;
         });

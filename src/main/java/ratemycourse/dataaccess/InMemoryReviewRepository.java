@@ -7,13 +7,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import ratemycourse.entity.Review;
+import ratemycourse.entity.ReviewDetails;
+import ratemycourse.usecase.gateway.ReviewDetailsRepository;
 import ratemycourse.usecase.gateway.DataAccessException;
 import ratemycourse.usecase.gateway.ReviewRepository;
 import ratemycourse.usecase.gateway.ReviewSubmissionRepository;
 import ratemycourse.usecase.submitreview.SubmitReviewInputData;
 
 /** Session-scoped review store shared by UC2 submission and UC3 aggregation. */
-public final class InMemoryReviewRepository implements ReviewRepository, ReviewSubmissionRepository {
+public final class InMemoryReviewRepository implements ReviewRepository, ReviewSubmissionRepository, ReviewDetailsRepository {
     private final Map<String, List<SubmitReviewInputData>> reviews = new HashMap<>();
 
     @Override
@@ -36,11 +38,17 @@ public final class InMemoryReviewRepository implements ReviewRepository, ReviewS
 
     @Override
     public synchronized List<Review> findByCourseCode(String code) throws DataAccessException {
+        return detailsFor(code).stream().map(row -> row.ratings).collect(Collectors.toUnmodifiableList());
+    }
+
+    @Override
+    public synchronized List<ReviewDetails> detailsFor(String code) throws DataAccessException {
         if (code == null || code.isBlank()) {
             throw new DataAccessException("A course code is required.");
         }
         return reviews.getOrDefault(code.strip().toUpperCase(Locale.ROOT), List.of()).stream()
-                .map(review -> new Review(review.enjoyment, review.difficulty, review.workload))
+                .map(row -> new ReviewDetails(new Review(row.enjoyment, row.difficulty, row.workload),
+                        row.term, row.comment, row.profileId))
                 .collect(Collectors.toUnmodifiableList());
     }
 }

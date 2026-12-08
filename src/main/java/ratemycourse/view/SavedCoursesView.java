@@ -23,6 +23,8 @@ import ratemycourse.interfaceadapter.savedcourses.SavedCoursesController;
 import ratemycourse.interfaceadapter.savedcourses.SavedCoursesViewModel.Row;
 import ratemycourse.interfaceadapter.savedcourses.SavedCoursesViewModel.State;
 import ratemycourse.interfaceadapter.savedcourses.SavedCoursesViewModel;
+import ratemycourse.usecase.gateway.DataAccessException;
+import ratemycourse.usecase.search.CourseSelection;
 import ratemycourse.view.theme.CourseListRenderer;
 import ratemycourse.view.theme.DashboardUi;
 import ratemycourse.view.theme.OfficialListings;
@@ -56,12 +58,23 @@ public final class SavedCoursesView extends JPanel {
             SwingUtilities.invokeLater(this::render);
         }
     };
+    private final CoursePicker picker;
+    private final ReviewInspector reviews;
+    private final CourseInspectorActions shortcuts;
     private State rendered;
     private boolean busy;
     private boolean refreshRequested;
 
     public SavedCoursesView(SavedCoursesController controller, SavedCoursesViewModel model, String profileId) {
+        this(controller, model, profileId, null, null, null);
+    }
+
+    public SavedCoursesView(SavedCoursesController controller, SavedCoursesViewModel model, String profileId,
+            CourseSelection selection, CourseInspectorActions shortcuts, ReviewInspector reviews) {
         super(new BorderLayout(0, Theme.MD));
+        this.picker = new CoursePicker(courseCode, selection);
+        this.shortcuts = shortcuts;
+        this.reviews = reviews;
         this.controller = controller;
         this.model = model;
         DashboardUi.page(this);
@@ -70,7 +83,7 @@ public final class SavedCoursesView extends JPanel {
         JPanel heading = DashboardUi.panel(new BorderLayout(0, Theme.MD));
         heading.add(DashboardUi.headingWithContext("Saved courses", profileLabel), BorderLayout.NORTH);
         JPanel actions = DashboardUi.card(new GridBagLayout(), Theme.MD);
-        DashboardUi.formItem(actions, DashboardUi.field("Course code", courseCode), 0, 1);
+        DashboardUi.formItem(actions, DashboardUi.field("Course code or title", courseCode), 0, 1);
         DashboardUi.formItem(actions, save, 1, 0);
         heading.add(actions, BorderLayout.CENTER);
         add(heading, BorderLayout.NORTH);
@@ -121,17 +134,25 @@ public final class SavedCoursesView extends JPanel {
         card.setPreferredSize(new Dimension(450, 320));
         card.add(DashboardUi.section("Course information"), BorderLayout.NORTH);
         inspector.add(DashboardUi.state("Select a saved course", "Choose a course to inspect its information."), "empty");
-        JPanel selection = DashboardUi.panel(new BorderLayout(0, Theme.LG));
+        JPanel selection = new CourseInspectorBody();
         JPanel identity = DashboardUi.panel(new BorderLayout(0, Theme.XS));
         title.setFont(Theme.TITLE.deriveFont(24f));
         identity.add(selectedCode, BorderLayout.NORTH);
         identity.add(title, BorderLayout.CENTER);
         identity.add(listings, BorderLayout.SOUTH);
         selection.add(identity, BorderLayout.NORTH);
-        selection.add(DashboardUi.scroll(details), BorderLayout.CENTER);
-        inspector.add(selection, "selection");
+        selection.add(details, BorderLayout.CENTER);
+        if (reviews != null) {
+            selection.add(reviews, BorderLayout.SOUTH);
+        }
+        inspector.add(DashboardUi.scroll(selection), "selection");
         card.add(inspector, BorderLayout.CENTER);
-        card.add(DashboardUi.actions(remove), BorderLayout.SOUTH);
+        JPanel actions = DashboardUi.panel(new BorderLayout(Theme.XS, 0));
+        actions.add(remove, BorderLayout.WEST);
+        if (shortcuts != null) {
+            actions.add(shortcuts, BorderLayout.CENTER);
+        }
+        card.add(actions, BorderLayout.SOUTH);
         return card;
     }
 
@@ -168,7 +189,12 @@ public final class SavedCoursesView extends JPanel {
             courseCode.setText(code);
         }
         run("Saving course...", () -> {
-            controller.save(code, profileId);
+            try {
+                controller.save(picker.resolve(code), profileId);
+            } catch (DataAccessException exception) {
+                model.selectionError(profileId, exception.getMessage());
+                return;
+            }
             if (model.getState().error.isEmpty()) {
                 controller.load(profileId);
             }
@@ -274,6 +300,9 @@ public final class SavedCoursesView extends JPanel {
         details.setCaretPosition(0);
         listings.setListings(row == null ? "" : row.code, row == null ? List.of() : row.calendarLinks);
         inspectorLayout.show(inspector, row == null ? "empty" : "selection");
+        if (reviews != null) {
+            reviews.select(row == null ? null : row.code);
+        }
         updateButtons();
     }
 
@@ -281,7 +310,11 @@ public final class SavedCoursesView extends JPanel {
         save.setEnabled(!busy);
         refresh.setEnabled(!busy);
         courseCode.setEnabled(!busy);
-        remove.setEnabled(!busy && courses.getSelectedIndex() >= 0);
+        Row row = courses.getSelectedValue();
+        remove.setEnabled(!busy && row != null);
+        if (shortcuts != null) {
+            shortcuts.select(!busy && row != null && row.available ? row.code : null);
+        }
     }
 
     private static final class PendingSave {
